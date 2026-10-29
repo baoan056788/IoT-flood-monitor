@@ -1,5 +1,16 @@
 # Smart Basement Flood Warning & Auto Pump
 
+## Bàn giao nhóm — DEMO V2 / LIVE-01
+
+Đọc [docs/TEAM_HANDOFF.md](docs/TEAM_HANDOFF.md) để cài đặt và chạy firmware, web DEMO/LIVE, thu bằng chứng và tiếp tục LIVE-02.
+
+- **DEMO V2: PASS / FROZEN**, xem [quyết định freeze](docs/DEMO_V2_FREEZE.md).
+- **LIVE-01: adapter/frontend PASS**, 42/42 tests; [báo cáo tích hợp](docs/LIVE_01_INTEGRATION_REPORT.md).
+- **ESP32 → MQTT → Web 3D end-to-end: PENDING**. Broker Connected không chứng minh thiết bị ONLINE. Fixture không phải telemetry ESP32.
+- Source chính giữ `basement/...`, ngưỡng 70/40 và GPIO25 AUTO/MANUAL; web LIVE chỉ đọc.
+
+Các mục tiến độ Node-RED/Dashboard/Telegram trong phần firmware bên dưới là ngữ cảnh lịch sử; trạng thái bàn giao hiện tại nằm trong các tài liệu liên kết ở trên.
+
 Hệ thống IoT mô phỏng **cảnh báo ngập tầng hầm và tự động điều khiển bơm**, sử dụng **ESP32 + Wokwi + Wi-Fi + MQTT**.
 
 Dự án tập trung vào việc đọc trạng thái mực nước và mưa, điều khiển bơm theo chế độ AUTO/MANUAL, đồng thời gửi/nhận dữ liệu qua MQTT để tích hợp với Node-RED, Dashboard và Telegram ở các bước tiếp theo.

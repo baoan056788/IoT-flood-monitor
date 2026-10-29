@@ -1,0 +1,68 @@
+{
+  "durationSeconds": 617.9133999999761,
+  "rows": [
+    {
+      "state": "dry",
+      "quality": "high",
+      "samples": 55,
+      "meanFPS": 65.63,
+      "meanP99ms": 22.99,
+      "triangles": 5982690,
+      "drawCalls": 2733
+    },
+    {
+      "state": "dry",
+      "quality": "medium",
+      "samples": 35,
+      "meanFPS": 90.21,
+      "meanP99ms": 18.79,
+      "triangles": 3589751,
+      "drawCalls": 1642
+    },
+    {
+      "state": "rain",
+      "quality": "high",
+      "samples": 18,
+      "meanFPS": 69.85,
+      "meanP99ms": 21.43,
+      "triangles": 6006701,
+      "drawCalls": 2767
+    },
+    {
+      "state": "rain",
+      "quality": "medium",
+      "samples": 8,
+      "meanFPS": 86.97,
+      "meanP99ms": 18.76,
+      "triangles": 3606615,
+      "drawCalls": 1665
+    },
+    {
+      "state": "pump",
+      "quality": "high",
+      "samples": 23,
+      "meanFPS": 60.18,
+      "meanP99ms": 24.37,
+      "triangles": 6029288,
+      "drawCalls": 2894
+    },
+    {
+      "state": "pump",
+      "quality": "medium",
+      "samples": 15,
+      "meanFPS": 86.26,
+      "meanP99ms": 18.49,
+      "triangles": 3618287,
+      "drawCalls": 1749
+    }
+  ],
+  "memory": {
+    "initialHeap": 79061703,
+    "finalHeap": 87075169,
+    "minHeap": 53966409,
+    "maxHeap": 113119811,
+    "initialGeometries": 482,
+    "finalGeometries": 523,
+    "textures": 58
+  }
+}

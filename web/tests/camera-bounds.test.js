@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {constrainCamera} from '../src/camera-bounds.js';
+test('camera floor and house envelopes exclude embedded camera positions',()=>{for(let x=-5;x<=5;x++)for(let y=3.5;y<9;y++)for(let z=-4;z<4;z++){let p=constrainCamera({x,y,z});assert.ok(p.y>=.25);assert.ok(!(p.x>-6&&p.x<6&&p.y>3.32&&p.y<9.35&&p.z>-4.8&&p.z<4.65));}assert.equal(constrainCamera({x:0,y:-5,z:8}).y,.25);});

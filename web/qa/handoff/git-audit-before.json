@@ -1,0 +1,23 @@
+{
+  "at": "2026-10-29T15:06:15.560Z",
+  "gitRoot": "D:/HK2/IOT/DA_IoT/iot-flood-monitor",
+  "initial": {
+    "branch": "main",
+    "head": "b8a9837e3f2c2df122b92116e7b987b3da2daf91",
+    "tracking": "origin/main",
+    "modified": [],
+    "untracked": [
+      "docs/",
+      "web/"
+    ]
+  },
+  "currentBranch": "feat/iot-demo-v2-live01-handoff",
+  "head": "b8a9837e3f2c2df122b92116e7b987b3da2daf91",
+  "origin": "https://github.com/baoan056788/IoT-flood-monitor-.git",
+  "tracking": null,
+  "status": "M .gitignore\n M README.md\n?? docs/\n?? web/",
+  "localBranches": "* feat/iot-demo-v2-live01-handoff b8a9837  add Readme\n  main                            b8a9837 [origin/main]  add Readme",
+  "remoteHeads": "b8a9837e3f2c2df122b92116e7b987b3da2daf91\trefs/heads/main",
+  "ignored": ".pio/\n.vscode/c_cpp_properties.json\n.vscode/launch.json\nweb/.asset-tools/\nweb/dist/\nweb/node_modules/\nweb/public/assets/shrub_02/\nweb/public/assets/tree_small_02/\nweb/qa/completed-desktop.jpg\nweb/qa/final-desktop.jpg\nweb/qa/live-disconnected.jpg\nweb/qa/mobile.jpg\nweb/qa/pumping-desktop.jpg\nweb/qa/rain-desktop.jpg\nweb/qa/v2/completed.jpg\nweb/qa/v2/dry-manual.jpg\nweb/qa/v2/final-acceptance/camera-esp32.jpg\nweb/qa/v2/final-acceptance/camera-sensor.jpg\nweb/qa/v2/final-acceptance/dry-manual-final.jpg\nweb/qa/v2/final-acceptance/dry-manual-no-discharge.jpg\nweb/qa/v2/final-acceptance/fix-xray.py\nweb/qa/v2/final-acceptance/instrument.py\nweb/qa/v2/final-acceptance/outlet-discharge.jpg\nweb/qa/v2/final-acceptance/outlet-final.jpg\nweb/qa/v2/final-acceptance/pipe-xray-final.jpg\nweb/qa/v2/final-acceptance/pipe-xray-intake.jpg\nweb/qa/v2/final-acceptance/pump-off-40-final.jpg\nweb/qa/v2/final-acceptance/pump-off-initial.jpg\nweb/qa/v2/final-acceptance/pump-on-70.jpg\nweb/qa/v2/final-acceptance/session-10min.json\nweb/qa/v2/final-acceptance/session-before-fix.json\nweb/qa/v2/final-overview.jpg\nweb/qa/v2/freeze-review/patch.py\nweb/qa/v2/pump-xray.jpg\nweb/qa/v2/scene-before.txt\nweb/qa/visual-overhaul/\nweb/scripts/integrate-visuals.py",
+  "dryRunPush": "PASS: new handoff ref accepted; no ref written by dry run"
+}

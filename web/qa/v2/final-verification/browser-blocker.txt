@@ -1,0 +1,2 @@
+Local browser use is disabled in Work settings. cua.getState() returned browsers: [] with this error. No runtime test or screenshot captured in this verification round.
+2026-10-29T16:04:40.8916203+07:00 — Retried cua.getState(): browsers=[]; Browsers: Error: Local browser use is disabled in Work settings. Stopped browser testing as requested. No tests/build rerun; no source changes.

@@ -1,0 +1,44 @@
+{
+  "at": "2026-10-29T15:10:24.214Z",
+  "indexFiles": 172,
+  "byteChecked": 44,
+  "byteMismatches": [],
+  "missingRequiredFiles": [],
+  "externalGlbResources": [],
+  "archive": [
+    {
+      "file": "web/src/live.js",
+      "originalSnapshotMatches": true
+    },
+    {
+      "file": "web/src/main.js",
+      "originalSnapshotMatches": true
+    },
+    {
+      "file": "web/src/style.css",
+      "originalSnapshotMatches": true
+    }
+  ],
+  "frozenIncluded": 39,
+  "frozenMismatches": [],
+  "intentionallyOmittedOriginalDownloads": [
+    "web/public/assets/shrub_02/shrub_02.bin",
+    "web/public/assets/shrub_02/shrub_02.gltf",
+    "web/public/assets/shrub_02/textures/shrub_02_arm_1k.jpg",
+    "web/public/assets/shrub_02/textures/shrub_02_diff_1k.jpg",
+    "web/public/assets/shrub_02/textures/shrub_02_nor_gl_1k.jpg",
+    "web/public/assets/tree_small_02/tree_small_02.bin",
+    "web/public/assets/tree_small_02/tree_small_02.gltf",
+    "web/public/assets/tree_small_02/textures/tree_small_02_arm_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_branch_arm_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_branch_diff_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_branch_nor_gl_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_diff_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_leaves_arm_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_leaves_diff_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_leaves_nor_gl_1k.jpg",
+    "web/public/assets/tree_small_02/textures/tree_small_02_nor_gl_1k.jpg"
+  ],
+  "forbidden": [],
+  "firmwareConfigUnchanged": true
+}

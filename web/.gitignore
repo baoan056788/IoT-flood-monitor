@@ -1,0 +1,19 @@
+node_modules/
+dist/
+
+.asset-tools/
+public/assets/tree_small_02/
+public/assets/shrub_02/
+assets-source/*.blend1
+
+# Historical screenshots/obsolete raw sessions remain local; see qa/HANDOFF_EVIDENCE.md.
+/qa/*.jpg
+/qa/visual-overhaul/
+/qa/v2/*.jpg
+/qa/v2/scene-before.txt
+/qa/v2/final-acceptance/*.jpg
+/qa/v2/final-acceptance/session-*.json
+/qa/v2/final-acceptance/fix-xray.py
+/qa/v2/final-acceptance/instrument.py
+/qa/v2/freeze-review/patch.py
+/scripts/integrate-visuals.py

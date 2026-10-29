@@ -1,0 +1,126 @@
+[
+  {
+    "endpoint": "mqtt://broker.hivemq.com:1883",
+    "startedAt": "2026-10-29T13:43:40.461Z",
+    "topics": [
+      "basement/sensor/water",
+      "basement/sensor/rain",
+      "basement/pump/state",
+      "basement/system/status",
+      "iot-flood-monitor/group03/esp32-01/sensor/water",
+      "iot-flood-monitor/group03/esp32-01/sensor/rain",
+      "iot-flood-monitor/group03/esp32-01/pump/state",
+      "iot-flood-monitor/group03/esp32-01/system/status"
+    ],
+    "events": [
+      {
+        "at": "2026-10-29T13:43:41.912Z",
+        "event": "connected"
+      },
+      {
+        "at": "2026-10-29T13:43:42.121Z",
+        "event": "suback",
+        "detail": [
+          {
+            "topic": "basement/sensor/water",
+            "qos": 0
+          },
+          {
+            "topic": "basement/sensor/rain",
+            "qos": 0
+          },
+          {
+            "topic": "basement/pump/state",
+            "qos": 0
+          },
+          {
+            "topic": "basement/system/status",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/sensor/water",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/sensor/rain",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/pump/state",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/system/status",
+            "qos": 0
+          }
+        ]
+      },
+      {
+        "at": "2026-10-29T13:44:11.215Z",
+        "event": "closed"
+      }
+    ],
+    "messages": [],
+    "endedAt": "2026-10-29T13:44:11.214Z"
+  },
+  {
+    "endpoint": "wss://broker.hivemq.com:8884/mqtt",
+    "startedAt": "2026-10-29T13:43:41.199Z",
+    "topics": [
+      "basement/sensor/water",
+      "basement/sensor/rain",
+      "basement/pump/state",
+      "basement/system/status",
+      "iot-flood-monitor/group03/esp32-01/sensor/water",
+      "iot-flood-monitor/group03/esp32-01/sensor/rain",
+      "iot-flood-monitor/group03/esp32-01/pump/state",
+      "iot-flood-monitor/group03/esp32-01/system/status"
+    ],
+    "events": [
+      {
+        "at": "2026-10-29T13:43:42.583Z",
+        "event": "connected"
+      },
+      {
+        "at": "2026-10-29T13:43:42.803Z",
+        "event": "suback",
+        "detail": [
+          {
+            "topic": "basement/sensor/water",
+            "qos": 0
+          },
+          {
+            "topic": "basement/sensor/rain",
+            "qos": 0
+          },
+          {
+            "topic": "basement/pump/state",
+            "qos": 0
+          },
+          {
+            "topic": "basement/system/status",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/sensor/water",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/sensor/rain",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/pump/state",
+            "qos": 0
+          },
+          {
+            "topic": "iot-flood-monitor/group03/esp32-01/system/status",
+            "qos": 0
+          }
+        ]
+      }
+    ],
+    "messages": [],
+    "endedAt": "2026-10-29T13:44:11.244Z"
+  }
+]
