@@ -1,0 +1,15 @@
+# First handoff preserves existing web/source/evidence bytes, including mixed
+# legacy line endings. Do not let core.autocrlf invalidate recorded hashes.
+web/** -text
+docs/** text eol=lf
+
+# Keep original EOF blank lines in frozen files; still check trailing spaces,
+# indentation errors and CRLF correctly. Raw QA output is evidence, not lint input.
+web/** whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
+web/qa/** -whitespace
+
+*.glb binary
+*.blend binary
+*.hdr binary
+*.jpg binary
+*.png binary

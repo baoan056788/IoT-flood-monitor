@@ -1,0 +1,14 @@
+[
+  {
+    "level": "debug",
+    "message": "[vite] connecting...",
+    "timestamp": "2026-10-29T12:28:12.530Z",
+    "url": "http://127.0.0.1:5173/@vite/client"
+  },
+  {
+    "level": "debug",
+    "message": "[vite] connected.",
+    "timestamp": "2026-10-29T12:28:12.548Z",
+    "url": "http://127.0.0.1:5173/@vite/client"
+  }
+]

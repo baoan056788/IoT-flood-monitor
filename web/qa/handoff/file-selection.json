@@ -1,0 +1,683 @@
+{
+  "at": "2026-10-29T15:06:17.605Z",
+  "totalFiles": 169,
+  "totalBytes": 60886705,
+  "files": [
+    {
+      "file": "docs/DEMO_V2_FREEZE.md",
+      "bytes": 13423
+    },
+    {
+      "file": "docs/LIVE_01_INTEGRATION_REPORT.md",
+      "bytes": 19573
+    },
+    {
+      "file": "docs/TEAM_HANDOFF.md",
+      "bytes": 16592
+    },
+    {
+      "file": "web/.gitignore",
+      "bytes": 474
+    },
+    {
+      "file": "web/QA.md",
+      "bytes": 3122
+    },
+    {
+      "file": "web/README.md",
+      "bytes": 3823
+    },
+    {
+      "file": "web/V2.md",
+      "bytes": 7844
+    },
+    {
+      "file": "web/assets-source/basement-residence.blend",
+      "bytes": 610250
+    },
+    {
+      "file": "web/index.html",
+      "bytes": 326
+    },
+    {
+      "file": "web/package-lock.json",
+      "bytes": 54019
+    },
+    {
+      "file": "web/package.json",
+      "bytes": 371
+    },
+    {
+      "file": "web/public/assets/brown_mud_rocks_01/color.jpg",
+      "bytes": 887215
+    },
+    {
+      "file": "web/public/assets/brown_mud_rocks_01/normal.jpg",
+      "bytes": 1400087
+    },
+    {
+      "file": "web/public/assets/brown_mud_rocks_01/roughness.jpg",
+      "bytes": 719533
+    },
+    {
+      "file": "web/public/assets/concrete_wall_006/color.jpg",
+      "bytes": 769415
+    },
+    {
+      "file": "web/public/assets/concrete_wall_006/normal.jpg",
+      "bytes": 1195078
+    },
+    {
+      "file": "web/public/assets/concrete_wall_006/roughness.jpg",
+      "bytes": 255004
+    },
+    {
+      "file": "web/public/assets/grey_roof_tiles/color.jpg",
+      "bytes": 596156
+    },
+    {
+      "file": "web/public/assets/grey_roof_tiles/normal.jpg",
+      "bytes": 522186
+    },
+    {
+      "file": "web/public/assets/grey_roof_tiles/roughness.jpg",
+      "bytes": 260780
+    },
+    {
+      "file": "web/public/assets/kloppenheim_06_puresky.hdr",
+      "bytes": 1173154
+    },
+    {
+      "file": "web/public/assets/provenance.json",
+      "bytes": 5682
+    },
+    {
+      "file": "web/public/assets/red_brick/color.jpg",
+      "bytes": 766044
+    },
+    {
+      "file": "web/public/assets/red_brick/normal.jpg",
+      "bytes": 1052038
+    },
+    {
+      "file": "web/public/assets/red_brick/roughness.jpg",
+      "bytes": 178614
+    },
+    {
+      "file": "web/public/assets/residence.glb",
+      "bytes": 3538172
+    },
+    {
+      "file": "web/public/assets/shrub_02-web.glb",
+      "bytes": 2406456
+    },
+    {
+      "file": "web/public/assets/stone_tiles_02/color.jpg",
+      "bytes": 817710
+    },
+    {
+      "file": "web/public/assets/stone_tiles_02/normal.jpg",
+      "bytes": 873564
+    },
+    {
+      "file": "web/public/assets/stone_tiles_02/roughness.jpg",
+      "bytes": 476160
+    },
+    {
+      "file": "web/public/assets/suv.glb",
+      "bytes": 5081324
+    },
+    {
+      "file": "web/public/assets/tree_small_02-web.glb",
+      "bytes": 22525540
+    },
+    {
+      "file": "web/public/assets/water-normal.png",
+      "bytes": 139705
+    },
+    {
+      "file": "web/public/assets/wood_planks/color.jpg",
+      "bytes": 609525
+    },
+    {
+      "file": "web/public/assets/wood_planks/normal.jpg",
+      "bytes": 652441
+    },
+    {
+      "file": "web/public/assets/wood_planks/roughness.jpg",
+      "bytes": 299757
+    },
+    {
+      "file": "web/qa/HANDOFF_EVIDENCE.md",
+      "bytes": 2520
+    },
+    {
+      "file": "web/qa/handoff/build.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/handoff/firmware-build.txt",
+      "bytes": 1439
+    },
+    {
+      "file": "web/qa/handoff/firmware-results.json",
+      "bytes": 75
+    },
+    {
+      "file": "web/qa/handoff/git-audit-before.json",
+      "bytes": 2132
+    },
+    {
+      "file": "web/qa/handoff/secret-size-audit.json",
+      "bytes": 1388
+    },
+    {
+      "file": "web/qa/handoff/tests.txt",
+      "bytes": 7715
+    },
+    {
+      "file": "web/qa/handoff/web-results.json",
+      "bytes": 91
+    },
+    {
+      "file": "web/qa/live-01/broker-probe.json",
+      "bytes": 3283
+    },
+    {
+      "file": "web/qa/live-01/browser-checks.json",
+      "bytes": 27648
+    },
+    {
+      "file": "web/qa/live-01/browser-console.json",
+      "bytes": 971
+    },
+    {
+      "file": "web/qa/live-01/build.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/live-01/demo-full-complete-final.jpg",
+      "bytes": 286472
+    },
+    {
+      "file": "web/qa/live-01/demo-full-running.jpg",
+      "bytes": 302682
+    },
+    {
+      "file": "web/qa/live-01/demo-guided-after-live.jpg",
+      "bytes": 278198
+    },
+    {
+      "file": "web/qa/live-01/fixture-live-72-on.jpg",
+      "bytes": 308816
+    },
+    {
+      "file": "web/qa/live-01/fixture-live-reconnecting.jpg",
+      "bytes": 292376
+    },
+    {
+      "file": "web/qa/live-01/fixture-live-recovered-40-off.jpg",
+      "bytes": 298936
+    },
+    {
+      "file": "web/qa/live-01/fixture-live-stale.jpg",
+      "bytes": 292374
+    },
+    {
+      "file": "web/qa/live-01/fixture-wire-events.json",
+      "bytes": 2307
+    },
+    {
+      "file": "web/qa/live-01/freeze-comparison.csv",
+      "bytes": 12967
+    },
+    {
+      "file": "web/qa/live-01/frozen-baseline/live.js",
+      "bytes": 1960
+    },
+    {
+      "file": "web/qa/live-01/frozen-baseline/main.js",
+      "bytes": 20003
+    },
+    {
+      "file": "web/qa/live-01/frozen-baseline/style.css",
+      "bytes": 13998
+    },
+    {
+      "file": "web/qa/live-01/frozen-manifest.csv",
+      "bytes": 9134
+    },
+    {
+      "file": "web/qa/live-01/invalid-tcp-endpoint.jpg",
+      "bytes": 291142
+    },
+    {
+      "file": "web/qa/live-01/live-hivemq-no-telemetry-final.jpg",
+      "bytes": 286164
+    },
+    {
+      "file": "web/qa/live-01/live-hivemq-no-telemetry.jpg",
+      "bytes": 315548
+    },
+    {
+      "file": "web/qa/live-01/results.json",
+      "bytes": 111
+    },
+    {
+      "file": "web/qa/live-01/tests.txt",
+      "bytes": 7709
+    },
+    {
+      "file": "web/qa/v2/FINAL-REPORT.md",
+      "bytes": 4923
+    },
+    {
+      "file": "web/qa/v2/build-final.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/v2/build.txt",
+      "bytes": 861
+    },
+    {
+      "file": "web/qa/v2/console-errors.json",
+      "bytes": 2
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/REPORT.md",
+      "bytes": 6937
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/build-final.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/build.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/camera-qa.md",
+      "bytes": 1235
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/console-before-last-fix.json",
+      "bytes": 2
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/console-final.json",
+      "bytes": 2
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/hardware.json",
+      "bytes": 247
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/protected-files.json",
+      "bytes": 345
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/source-manifest.csv",
+      "bytes": 574
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/summarize.py",
+      "bytes": 1410
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/summary.json",
+      "bytes": 1435
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/tests-final.txt",
+      "bytes": 5439
+    },
+    {
+      "file": "web/qa/v2/final-acceptance/tests.txt",
+      "bytes": 5429
+    },
+    {
+      "file": "web/qa/v2/final-verification/REPORT.md",
+      "bytes": 5182
+    },
+    {
+      "file": "web/qa/v2/final-verification/browser-blocker.txt",
+      "bytes": 390
+    },
+    {
+      "file": "web/qa/v2/final-verification/build.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/v2/final-verification/results.json",
+      "bytes": 124
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/REPORT.md",
+      "bytes": 6952
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/camera-cutaway.jpg",
+      "bytes": 199128
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/camera-drain.jpg",
+      "bytes": 256743
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/camera-esp.jpg",
+      "bytes": 125416
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/camera-rain.jpg",
+      "bytes": 197259
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/camera-sensor.jpg",
+      "bytes": 157263
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/console.json",
+      "bytes": 325
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/desktop-intake-on.jpg",
+      "bytes": 314334
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/desktop-outlet-on.jpg",
+      "bytes": 245282
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/full-complete-40-off.jpg",
+      "bytes": 185363
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/full-pumping.jpg",
+      "bytes": 120087
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/guided-70-decision.jpg",
+      "bytes": 121664
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/guided-complete-40-off.jpg",
+      "bytes": 177327
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/guided-drain-outlet.jpg",
+      "bytes": 147902
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/guided-rain.jpg",
+      "bytes": 197172
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/intake-xray-desktop.jpg",
+      "bytes": 170507
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/laptop-40-off.jpg",
+      "bytes": 172305
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/laptop-70-on-led.jpg",
+      "bytes": 134737
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/laptop-intake-xray.jpg",
+      "bytes": 167096
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/laptop-intake.jpg",
+      "bytes": 168029
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/laptop-outlet-on.jpg",
+      "bytes": 147609
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/manual-orbit.jpg",
+      "bytes": 296695
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/observations.json",
+      "bytes": 3420601
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/soak-final.jpg",
+      "bytes": 274922
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/soak-samples.json",
+      "bytes": 221269
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/source-after.csv",
+      "bytes": 9134
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/source-verification.json",
+      "bytes": 174
+    },
+    {
+      "file": "web/qa/v2/final-verification/runtime-20261029/summary.json",
+      "bytes": 1142
+    },
+    {
+      "file": "web/qa/v2/final-verification/source-after.csv",
+      "bytes": 9134
+    },
+    {
+      "file": "web/qa/v2/final-verification/source-before.csv",
+      "bytes": 9134
+    },
+    {
+      "file": "web/qa/v2/final-verification/tests.txt",
+      "bytes": 5638
+    },
+    {
+      "file": "web/qa/v2/freeze-review/40-off-laptop.jpg",
+      "bytes": 159328
+    },
+    {
+      "file": "web/qa/v2/freeze-review/43-manual-on.jpg",
+      "bytes": 310049
+    },
+    {
+      "file": "web/qa/v2/freeze-review/50-pump-on-final.jpg",
+      "bytes": 294322
+    },
+    {
+      "file": "web/qa/v2/freeze-review/70-pump-on-final.jpg",
+      "bytes": 295194
+    },
+    {
+      "file": "web/qa/v2/freeze-review/70-pump-on.jpg",
+      "bytes": 135764
+    },
+    {
+      "file": "web/qa/v2/freeze-review/REPORT.md",
+      "bytes": 5747
+    },
+    {
+      "file": "web/qa/v2/freeze-review/build.txt",
+      "bytes": 860
+    },
+    {
+      "file": "web/qa/v2/freeze-review/desktop-intake-70.jpg",
+      "bytes": 303764
+    },
+    {
+      "file": "web/qa/v2/freeze-review/laptop-pump.jpg",
+      "bytes": 96111
+    },
+    {
+      "file": "web/qa/v2/freeze-review/outlet-final-source.jpg",
+      "bytes": 248678
+    },
+    {
+      "file": "web/qa/v2/freeze-review/protected.json",
+      "bytes": 345
+    },
+    {
+      "file": "web/qa/v2/freeze-review/pump-intake-xray.jpg",
+      "bytes": 166285
+    },
+    {
+      "file": "web/qa/v2/freeze-review/source-final.csv",
+      "bytes": 715
+    },
+    {
+      "file": "web/qa/v2/freeze-review/tests.txt",
+      "bytes": 5636
+    },
+    {
+      "file": "web/qa/v2/performance-after.json",
+      "bytes": 168
+    },
+    {
+      "file": "web/qa/v2/performance-before.json",
+      "bytes": 168
+    },
+    {
+      "file": "web/qa/v2/protected-after.json",
+      "bytes": 345
+    },
+    {
+      "file": "web/qa/v2/protected-before.csv",
+      "bytes": 433
+    },
+    {
+      "file": "web/qa/v2/protected-final.json",
+      "bytes": 345
+    },
+    {
+      "file": "web/qa/v2/tests-final.txt",
+      "bytes": 5430
+    },
+    {
+      "file": "web/qa/v2/tests.txt",
+      "bytes": 5224
+    },
+    {
+      "file": "web/scripts/build-assets.py",
+      "bytes": 12097
+    },
+    {
+      "file": "web/scripts/fetch-assets.mjs",
+      "bytes": 2170
+    },
+    {
+      "file": "web/scripts/handoff-audit.mjs",
+      "bytes": 4031
+    },
+    {
+      "file": "web/scripts/live-contract-probe.mjs",
+      "bytes": 1887
+    },
+    {
+      "file": "web/scripts/mqtt-fixture.mjs",
+      "bytes": 3419
+    },
+    {
+      "file": "web/scripts/water-normal.py",
+      "bytes": 776
+    },
+    {
+      "file": "web/src/architectural-assets.js",
+      "bytes": 8165
+    },
+    {
+      "file": "web/src/camera-bounds.js",
+      "bytes": 612
+    },
+    {
+      "file": "web/src/demo-director.js",
+      "bytes": 2603
+    },
+    {
+      "file": "web/src/live.js",
+      "bytes": 5770
+    },
+    {
+      "file": "web/src/main.js",
+      "bytes": 22214
+    },
+    {
+      "file": "web/src/scene.js",
+      "bytes": 23305
+    },
+    {
+      "file": "web/src/simulation.js",
+      "bytes": 4350
+    },
+    {
+      "file": "web/src/style.css",
+      "bytes": 14332
+    },
+    {
+      "file": "web/src/water-instrumentation.js",
+      "bytes": 5841
+    },
+    {
+      "file": "web/src/water-model.js",
+      "bytes": 2455
+    },
+    {
+      "file": "web/tests/camera-bounds.test.js",
+      "bytes": 448
+    },
+    {
+      "file": "web/tests/live-contract.test.js",
+      "bytes": 5644
+    },
+    {
+      "file": "web/tests/live-wire.test.js",
+      "bytes": 1556
+    },
+    {
+      "file": "web/tests/live.test.js",
+      "bytes": 944
+    },
+    {
+      "file": "web/tests/simulation.test.js",
+      "bytes": 3031
+    },
+    {
+      "file": "web/tests/v2.test.js",
+      "bytes": 5570
+    },
+    {
+      "file": "web/vite.config.js",
+      "bytes": 306
+    },
+    {
+      "file": ".gitignore",
+      "bytes": 488
+    },
+    {
+      "file": ".vscode/extensions.json",
+      "bytes": 322
+    },
+    {
+      "file": "README.md",
+      "bytes": 9620
+    },
+    {
+      "file": "diagram.json",
+      "bytes": 2007
+    },
+    {
+      "file": "platformio.ini",
+      "bytes": 140
+    },
+    {
+      "file": "src/main.cpp",
+      "bytes": 8228
+    },
+    {
+      "file": "wokwi.toml",
+      "bytes": 107
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "recordedAt": "2026-10-29T12:38:32.886Z",
+  "sampleCount": 309,
+  "firstSeconds": 2.1077999999523165,
+  "lastSeconds": 619.2700999999643,
+  "spanSeconds": 617.1623000000119,
+  "maxGapSeconds": 2.0166000000239137,
+  "warmupExcludedSeconds": 120,
+  "warmSampleCount": 250,
+  "fps": {
+    "min": 56.67412378821775,
+    "max": 100.20439702995616,
+    "mean": 91.74871870530599
+  },
+  "windowP95FrameMs": {
+    "min": 10.5,
+    "max": 30.399999976158146,
+    "mean": 13.383600000858307
+  },
+  "windowP99FrameMs": {
+    "min": 10.699999988079073,
+    "max": 39.69999998807907,
+    "mean": 16.054000001430513
+  },
+  "heapUsed": {
+    "min": 54146755,
+    "max": 99296822,
+    "mean": 72977489.212
+  },
+  "heapTotal": {
+    "min": 127112983,
+    "max": 141270054,
+    "mean": 134534144.892
+  },
+  "geometries": [
+    516,
+    517
+  ],
+  "textures": [
+    54
+  ],
+  "consoleWarningsErrors": 0,
+  "viewports": [
+    "1920x1080",
+    "1366x768"
+  ],
+  "quality": "medium",
+  "pixelRatio": 1.25,
+  "resourcesAfter140": {
+    "geometries": [
+      517
+    ],
+    "textures": [
+      54
+    ]
+  },
+  "firstWarmHeap": 71217983,
+  "finalHeap": 62501370
+}

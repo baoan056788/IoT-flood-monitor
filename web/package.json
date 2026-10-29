@@ -1,0 +1,19 @@
+{
+  "name": "basement-digital-twin",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "three": "^0.180.0",
+    "lucide": "^0.468.0",
+    "mqtt": "^5.10.0"
+  },
+  "devDependencies": {
+    "vite": "^6.1.0"
+  }
+}

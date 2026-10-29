@@ -1,0 +1,20 @@
+
+> basement-digital-twin@1.0.0 build
+> vite build
+
+vite v6.4.5 building for production...
+transforming...
+✓ 1580 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.58 kB │ gzip:   0.34 kB
+dist/assets/index-DwQb-Fv9.css   10.65 kB │ gzip:   3.17 kB
+dist/assets/index-CyzTr-dj.js    51.03 kB │ gzip:  19.11 kB
+dist/assets/mqtt-BmvAblmc.js    345.32 kB │ gzip: 106.34 kB
+dist/assets/three-B0UxyyOr.js   646.08 kB │ gzip: 165.62 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 12.01s
