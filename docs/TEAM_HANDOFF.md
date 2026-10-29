@@ -16,7 +16,9 @@ DEMO dùng Simulation Engine độc lập với MQTT, có Full/Guided, Pause/Res
 
 ## 2. Repository và cấu trúc
 
-Remote đã đối chiếu: **https://github.com/baoan056788/IoT-flood-monitor-.git**. Nhánh bàn giao: **feat/iot-demo-v2-live01-handoff**. Nhánh được tạo từ main tại `b8a9837e3f2c2df122b92116e7b987b3da2daf91`, bảo toàn toàn bộ công việc chưa commit. Khi audit remote chỉ có main; không có nhánh TV2 nào bị ghi đè. Không merge vào main, không force push.
+Remote chính thức đã đối chiếu: **https://github.com/baoan056788/IoT-flood-monitor.git**. Nhánh bàn giao: **feat/iot-demo-v2-live01-handoff**. Nhánh được tạo từ main tại `b8a9837e3f2c2df122b92116e7b987b3da2daf91`, bảo toàn toàn bộ công việc chưa commit. Khi audit remote chỉ có main; không có nhánh TV2 nào bị ghi đè. Không merge vào main, không force push.
+
+Origin ban đầu là `https://github.com/baoan056788/IoT-flood-monitor-.git`. Khi push commit bàn giao `6a3eb96b22b3a9df4e41d76850e6b205c948c246`, GitHub báo repo đã đổi tên. Đã đối chiếu URL mới có cùng SHA main và nhánh bàn giao trước khi cập nhật origin. Audit ban đầu giữ URL cũ làm lịch sử; lệnh clone dưới đây dùng URL chính thức mới.
 
 ```text
 src/main.cpp                 Firmware ESP32 hiện hữu, không sửa
@@ -173,7 +175,7 @@ Log mới ở [qa/handoff](../web/qa/handoff/), gồm tests/build/firmware và s
 Nếu chưa clone:
 
 ```powershell
-git clone --branch feat/iot-demo-v2-live01-handoff https://github.com/baoan056788/IoT-flood-monitor-.git
+git clone --branch feat/iot-demo-v2-live01-handoff https://github.com/baoan056788/IoT-flood-monitor.git
 ```
 
 Nếu đã có repo, đầu tiên kiểm tra `git status` và `git remote -v`. Nếu có local work, dừng để bảo toàn/commit trên nhánh của mình; không tự reset/clean/stash/rebase hoặc ghi đè file.
