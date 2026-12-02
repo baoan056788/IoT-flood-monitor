@@ -8,7 +8,6 @@ import {
   ChartNoAxesCombined,
   NotebookText,
   Settings,
-  Wifi,
   Radio,
   Workflow,
   RotateCcw,
@@ -26,7 +25,6 @@ const icons = {
   ChartNoAxesCombined,
   NotebookText,
   Settings,
-  Wifi,
   Radio,
   Workflow,
   RotateCcw,
@@ -64,7 +62,7 @@ $("#app").innerHTML =
     )
     .join(
       "",
-    )}</nav><div class="connection">${icon("wifi")}<div>Wi-Fi<small id="wifi">Không xác định</small></div></div><div class="connection">${icon("radio")}<div>MQTT<small id="mqtt">Disconnected</small></div></div></header>
+    )}</nav><div class="connection">${icon("radio")}<div>MQTT<small id="mqtt">Disconnected</small></div></div></header>
 <main><section class="viewport"><div id="scene"><div id="loading">Đang dựng mô hình 3D…</div></div><div class="scene-top"><span class="eyebrow">DIGITAL TWIN <b>01 / BASEMENT</b></span><div class="segmented"><button id="demo" class="active">DEMO</button><button id="live">LIVE</button></div></div><div class="scene-bottom"><div><span class="eyebrow">SMART BASEMENT</span><h2>Quan sát. Phát hiện. Bảo vệ.</h2><p id="scene-caption">Mô hình tương tác · Dữ liệu mô phỏng</p></div><button id="explain">${icon("workflow")} Giải thích hệ thống</button></div><div class="camera-bar"><select id="camera" aria-label="Góc camera"><option value="overview">Toàn cảnh</option><option value="rain">Mưa & đường dốc</option><option value="esp">ESP32</option><option value="basement">Tầng hầm cắt lớp</option><option value="pump">Máy bơm</option><option value="sensor">Cảm biến</option><option value="drain">Ống thoát nước</option></select><button id="reset-camera" title="Reset camera">${icon("rotate-ccw")}</button><label><input id="house" type="checkbox" checked> Hiện nhà</label><select id="quality" aria-label="Chất lượng"><option value="high">Chất lượng cao</option><option value="medium">Cân bằng</option><option value="low">Tiết kiệm GPU</option></select></div><div id="explanation" hidden> Cảm biến mưa + mực nước → ESP32 → Điều khiển bơm → GPIO26 / LED → Ống xả <p id="decision"></p></div><div id="detail" hidden></div></section>
 <aside><section class="card"><div class="section-title"><h3>Trạng thái hiện tại</h3><span id="system-status" class="badge">● DEMO</span></div><div class="status-grid"><div class="stat">${icon("droplet")}<div><span>Mực nước</span><strong id="level">10%</strong></div><div class="progress"><b id="progress"></b></div></div><div class="stat">${icon("cloud-rain")}<div><span>Mưa</span><strong id="rain">KHÔNG</strong></div></div><div class="stat pump">${icon("fan")}<div><span>Bơm</span><strong id="pump">TẮT</strong></div></div><div class="stat led">${icon("siren")}<div><span>LED · GPIO26</span><strong id="led">TẮT</strong></div></div></div></section>
 <section class="card" id="chart-card"><div class="section-title"><h3>Biểu đồ mực nước</h3><span id="chart-time">Thời gian mô phỏng</span></div><svg id="chart" viewBox="0 0 360 160" role="img" aria-label="Biểu đồ mực nước từ 0 đến 100 phần trăm"></svg><div class="chart-legend"><span>● Mực nước</span><span>— Bật 70% / Tắt 40%</span></div></section>

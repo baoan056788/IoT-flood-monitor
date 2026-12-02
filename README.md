@@ -99,39 +99,146 @@ docs/                       kiến trúc, freeze, lịch sử bàn giao
 
 ---
 
-## 6. Cách chạy
+## 6. Hướng dẫn chạy và sử dụng
 
-Cần: VS Code + PlatformIO IDE + Wokwi for VS Code, Node.js 22 / npm 10, browser có WebGL.
+Demo gồm 3 phần chạy cùng lúc: **Node-RED** (terminal 1), **ESP32 trên Wokwi** (trong VS Code) và **Web** (terminal 2). Nếu chỉ muốn xem mô phỏng 3D mà không cần mạng, bạn chỉ cần chạy Web và dùng chế độ DEMO (mục 6.5).
 
-### Bước 1 — Node-RED
+### 6.1. Chuẩn bị (làm một lần)
+
+Cần cài:
+
+- **Node.js 22 / npm 10**.
+- **VS Code**, cùng hai extension **PlatformIO IDE** và **Wokwi Simulator** (Wokwi yêu cầu kích hoạt license miễn phí khi chạy lần đầu).
+- Trình duyệt có **WebGL** (Chrome/Edge).
+- Kết nối Internet: cả ba phần đều đi qua broker công khai `broker.hivemq.com`.
+
+Cài thư viện:
+
+```powershell
+cd node-red; npm ci; cd ..
+cd web; npm ci; cd ..
+```
+
+Kiểm tra thông tin đăng nhập của thiết bị. Hai bên phải **trùng nhau**, nếu không ESP32 sẽ nhận `FAIL BAD_CREDENTIALS`:
+
+| Firmware | Node-RED |
+|---|---|
+| `include/secrets.h`; nếu không có file này thì dùng `include/secrets.example.h` | `node-red/.env`; nếu không có thì dùng giá trị mặc định trong `node-red/settings.js` |
+| `DEVICE_ID = "esp32-01"` | `DEVICE_ID=esp32-01` |
+| `DEVICE_PASSWD = "flood-demo-2026"` | `DEVICE_PASSWD=flood-demo-2026` |
+
+Nếu giữ nguyên giá trị mặc định thì không cần tạo `secrets.h` hay `.env`. Muốn đổi thì chép `include/secrets.example.h` thành `include/secrets.h` và `node-red/.env.example` thành `node-red/.env`, rồi sửa cả hai cho giống nhau. Hai file này không được commit.
+
+### 6.2. Bước 1: Chạy Node-RED
 
 ```powershell
 cd node-red
-npm ci
-npm start            # http://127.0.0.1:1880, chờ log "Connected to broker"
+npm start
 ```
 
-Đổi mật khẩu/thiết bị: sao chép `node-red/.env.example` thành `node-red/.env`, và `include/secrets.example.h` thành `include/secrets.h`, sửa cho hai bên trùng nhau.
+Chờ log **`Connected to broker: mqtt://broker.hivemq.com:1883`**. Để terminal này chạy suốt buổi demo. Editor Node-RED nằm ở http://127.0.0.1:1880, có 4 tab tương ứng 4 tầng (Authentication, Collect, Control, Keep_alive).
 
-### Bước 2 — Firmware
+Node-RED phải chạy **trước**: nó là bên cấp session key cho ESP32 và chuyển dữ liệu cho web.
+
+### 6.3. Bước 2: Build firmware và chạy Wokwi
 
 ```powershell
-pio run -e esp32dev            # hoặc %USERPROFILE%\.platformio\penv\Scripts\pio.exe run
+pio run -e esp32dev
+# nếu lệnh pio không có trong PATH:
+& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -e esp32dev
 ```
 
-Rồi trong VS Code: `F1 → Wokwi: Start Simulator`, mở Serial (115200). Serial in `MQTT RX auth/result PASS` là thiết bị đã xác thực.
+Kết quả nằm ở `.pio/build/esp32dev/firmware.bin` và `firmware.elf` (`wokwi.toml` đã trỏ sẵn tới hai file này). Mỗi lần sửa `src/` hoặc `include/` phải build lại rồi khởi động lại simulator.
 
-### Bước 3 — Web
+Trong VS Code, mở `diagram.json`, nhấn **F1** rồi chọn **Wokwi: Start Simulator**. Serial Monitor (115200) sẽ lần lượt in:
+
+```text
+Connecting to WiFi... connected
+MQTT connected
+MQTT RX auth/result PASS        ← thiết bị đã xác thực, bắt đầu gửi collect/keepalive
+```
+
+Các linh kiện bạn thao tác được trên Wokwi (bấm vào linh kiện để chỉnh):
+
+| Linh kiện | Chân | Thao tác |
+|---|---|---|
+| Biến trở (Water Sensor) | GPIO34 | Kéo để đổi mực nước 0–100% |
+| Công tắc Rain | GPIO27 | Gạt để đổi giữa RAIN và NO_RAIN (chỉ để hiển thị, không tự bật bơm) |
+| Công tắc Mode | GPIO25 | Gạt để đổi giữa AUTO và MANUAL |
+| LED | GPIO26 | Sáng nghĩa là bơm đang chạy |
+
+### 6.4. Bước 3: Mở web và kết nối LIVE
 
 ```powershell
 cd web
-npm ci
 npm run dev
 ```
 
-Mở URL Vite in ra → chọn **LIVE** → **Kết nối**. Dashboard hiện 4 tầng (Authentication, Collect, Keep_alive, Control). Gạt GPIO25 sang MANUAL thì nút **Bơm ON/OFF** mới bật.
+1. Mở URL mà Vite in ra (thường là http://127.0.0.1:5173).
+2. Ở góc trên khung 3D, bấm **LIVE**.
+3. Trong khung **Kết nối LIVE**, giữ nguyên endpoint `wss://broker.hivemq.com:8884/mqtt` rồi bấm **Kết nối**. Web không tự kết nối, nên lần nào chuyển sang LIVE cũng phải bấm nút này.
+4. Trên header, ô **MQTT** chuyển thành `Connected`. Sau 5–10 s, khung **LIVE · 4 tầng MQTT** sẽ hiện:
 
-Chưa có Wokwi? Dùng thiết bị giả: `cd web; node scripts/device-sim.mjs` (xem [node-red/README.md](node-red/README.md)). Kết quả với thiết bị giả không phải bằng chứng ESP32.
+| Dòng | Giá trị đúng |
+|---|---|
+| Authentication | `PASS · fw …` |
+| Collect | Mực nước %, mưa, bơm, mode; cập nhật mỗi 2 s |
+| Keep_alive | `ONLINE`, kèm giờ keepalive cuối |
+| Node-RED | `app/status fresh`, vài giây trước |
+
+Lưu ý: ô **MQTT** `Connected` chỉ có nghĩa là **trình duyệt** đã kết nối được broker. Thiết bị có đang chạy hay không thì xem dòng **Keep_alive**.
+
+**Điều khiển bơm từ web:**
+
+- Ở **AUTO**, nút **Bơm ON / Bơm OFF** bị khóa và dòng Control ghi lý do `thiết bị đang AUTO…`. Bơm chạy theo hysteresis (mục 3).
+- Gạt **công tắc Mode** trên Wokwi sang **MANUAL** thì nút mở khóa. Sau khi bấm **Bơm ON**, dòng Control chuyển lần lượt `PENDING → SENT → APPLIED` và LED trên Wokwi sáng. Bấm **Bơm OFF** thì LED tắt.
+- Mỗi lần chỉ gửi được một lệnh; phải chờ lệnh trước có kết quả mới gửi lệnh tiếp.
+
+Bấm **Ngắt kết nối** hoặc chuyển về **DEMO** để ngắt kết nối LIVE.
+
+### 6.5. Chế độ DEMO (không cần ESP32, Node-RED hay Internet)
+
+Chỉ cần `npm run dev` trong `web/`, sau đó chọn **DEMO** → **Full Auto Demo** → **CHẠY MÔ PHỎNG**. Web sẽ tự chạy một chu trình mô phỏng: mưa, nước dâng tới 70% thì bơm bật, xả nước, xuống 40% thì bơm tắt.
+
+- **Guided Demo**: phải chọn trước khi bấm chạy. Mô phỏng dừng ở 7 checkpoint, bấm **NEXT STEP** để đi tiếp.
+- **Tạm dừng / Reset / 1× 2× 4×**: điều khiển tốc độ chạy.
+- Các nút AUTO/MANUAL, Bật/Tắt mưa, Bật/Tắt bơm trong khung *Điều chỉnh thử nghiệm* sẽ kết thúc kịch bản tự động đang chạy.
+- Danh sách camera, **Giải thích hệ thống**, X-ray Pipe: dùng để quan sát mô hình.
+
+Dữ liệu DEMO là mô phỏng, không phải dữ liệu ESP32.
+
+### 6.6. Không có Wokwi: dùng thiết bị giả
+
+```powershell
+cd web
+node scripts/device-sim.mjs                            # thiết bị giả ở AUTO
+$env:SIM_MODE='MANUAL'; node scripts/device-sim.mjs    # thiết bị giả ở MANUAL, để thử nút Bơm
+```
+
+Thiết bị giả nói đúng contract nhưng **không phải bằng chứng ESP32**. **Không** chạy nó cùng lúc với Wokwi: hai thiết bị trùng `esp32-01` sẽ dùng chung session key và dữ liệu sẽ trộn lẫn.
+
+### 6.7. Theo dõi MQTT
+
+- `cd web; node scripts/live-contract-probe.mjs`: chỉ subscribe `iot-flood-monitor/group03/#` trong 30 s và che key/mật khẩu.
+- Hoặc dùng MQTT Explorer: host `broker.hivemq.com`, port `1883`, subscribe `iot-flood-monitor/group03/#`.
+
+### 6.8. Xử lý sự cố
+
+| Hiện tượng | Nguyên nhân / cách sửa |
+|---|---|
+| Serial không có `PASS`, cứ 5 s lại gửi `auth/request` | Node-RED chưa chạy hoặc chưa `Connected to broker` → xem terminal 1 |
+| Serial in `auth/result FAIL BAD_CREDENTIALS` | `DEVICE_ID`/`DEVICE_PASSWD` hai bên không trùng (mục 6.1) |
+| Serial in `SESSION_EXPIRED` | Node-RED vừa khởi động lại nên mất key. ESP32 tự xác thực lại, chỉ cần chờ |
+| Web báo lỗi ngay dưới nút Kết nối | Mạng chặn WebSocket cổng 8884, hoặc endpoint bị sửa sai |
+| Dòng Node-RED: `không nhận app/status … 10 s` | Node-RED đã dừng hoặc mất kết nối broker |
+| Keep_alive `OFFLINE` | Simulator đã dừng hoặc ESP32 mất Wi-Fi (chờ LWT, chậm nhất 30 s) |
+| Collect hiện `—` | Quá 10 s không có collect mới → xem Serial |
+| Nút Bơm bị khóa | Đọc lý do khóa ở dòng **Control**; thường là do đang ở AUTO |
+| Wokwi báo không tìm thấy firmware | Chưa chạy `pio run -e esp32dev` |
+
+### 6.9. Tắt demo
+
+Dừng simulator trước (Wokwi: **Stop Simulator**). Web sẽ chuyển sang OFFLINE nhờ LWT, đây cũng là một kịch bản kiểm thử. Sau đó nhấn `Ctrl+C` trong terminal web và terminal Node-RED. Node-RED không có database, nên mọi trạng thái sẽ mất khi tắt.
 
 ---
 
