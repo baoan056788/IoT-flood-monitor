@@ -1,49 +1,115 @@
 import mqtt from "mqtt";
 
-// Verified against src/main.cpp: do not alias or merge unverified namespaces.
-export const TOPICS = Object.freeze([
-  "basement/sensor/water", "basement/sensor/rain",
-  "basement/pump/state", "basement/system/status",
-]);
+// LIVE nói chuyện với Node-RED qua tầng ứng dụng (docs/ARCHITECTURE.md mục 4).
+// Web không cầm session key của thiết bị nên không đọc/ghi trực tiếp topic thiết bị.
+
+// Gốc topic. Phải trùng include/config.h (firmware) và node-red/tools/build-flows.mjs.
+export const TOPIC_PREFIX = "iot-flood-monitor/group03";
+// Thiết bị mà dashboard theo dõi.
+export const DEVICE_ID = "esp32-01";
+// Endpoint MQTT-over-WebSocket (TLS) của HiveMQ public; browser không dùng được TCP 1883.
+export const DEFAULT_ENDPOINT = "wss://broker.hivemq.com:8884/mqtt";
+const BASE = `${TOPIC_PREFIX}/${DEVICE_ID}`;
+export const APP = Object.freeze({
+  telemetry: `${BASE}/app/telemetry`,          // Node-RED → web: collect đã kiểm tra
+  status: `${BASE}/app/status`,                // Node-RED → web: auth/online, nhịp 5 s
+  controlRequest: `${BASE}/app/control/request`, // web → Node-RED: yêu cầu bật/tắt bơm
+  controlResult: `${BASE}/app/control/result`,   // Node-RED → web: kết quả yêu cầu
+});
+// Các topic web subscribe.
+export const TOPICS = Object.freeze([APP.telemetry, APP.status, APP.controlResult]);
+// Telemetry/status cũ hơn mốc này (ms) bị coi là không còn hiệu lực. Collect gửi mỗi 2 s và
+// status mỗi 5 s, nên 10 s cho phép mất vài gói trước khi báo mất dữ liệu.
 export const FRESHNESS_MS = 10000;
-export function parseTelemetry(topic, payload) {
-  if (topic === TOPICS[0]) {
-    if (!/^\d+(?:\.\d+)?$/.test(payload)) return null;
-    const value = Number(payload);
-    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+// Yêu cầu điều khiển không có kết quả nào sau mốc này (ms) thì báo NO_RESPONSE (Node-RED không chạy).
+export const CONTROL_RESPONSE_MS = 8000;
+export const COMMANDS = Object.freeze(["PUMP_ON", "PUMP_OFF"]);
+const RESULT_STATUSES = ["SENT", "APPLIED", "IGNORED", "REJECTED", "TIMEOUT"];
+
+function json(payload) {
+  try {
+    const value = JSON.parse(payload);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
   }
-  if (topic === TOPICS[1]) return payload === "1" ? true : payload === "0" ? false : null;
-  if (topic === TOPICS[2]) return payload === "ON" ? true : payload === "OFF" ? false : null;
-  if (topic === TOPICS[3]) return payload === "ONLINE" ? payload : null;
+}
+const isIso = (s) => typeof s === "string" && !Number.isNaN(Date.parse(s));
+const isMode = (m) => m === "AUTO" || m === "MANUAL";
+const shortText = (s) => typeof s === "string" && s.length > 0 && s.length <= 64;
+
+export function parseTelemetry(payload) {
+  const p = json(payload);
+  if (!p) return null;
+  const ok = Number.isInteger(p.seq) && p.seq >= 0 &&
+    typeof p.water === "number" && Number.isFinite(p.water) && p.water >= 0 && p.water <= 100 &&
+    typeof p.rain === "boolean" && typeof p.pump === "boolean" && isMode(p.mode) &&
+    Number.isInteger(p.rssi) && Number.isInteger(p.uptime) && p.uptime >= 0 && isIso(p.receivedAt);
+  if (!ok) return null;
+  const { seq, water, rain, pump, mode, rssi, uptime, receivedAt } = p;
+  return { seq, water, rain, pump, mode, rssi, uptime, receivedAt };
+}
+export function parseStatus(payload) {
+  const p = json(payload);
+  if (!p) return null;
+  const ok = ["NONE", "PASS", "FAIL"].includes(p.auth) && typeof p.online === "boolean" &&
+    (p.lastSeen === null || isIso(p.lastSeen)) && (p.since === null || isIso(p.since)) &&
+    (p.mode === null || isMode(p.mode)) && (p.fw === null || typeof p.fw === "string") &&
+    Number.isInteger(p.rejected) && p.rejected >= 0 && isIso(p.at);
+  if (!ok) return null;
+  const { auth, online, lastSeen, since, mode, fw, rejected, at } = p;
+  return { auth, online, lastSeen, since, mode, fw, rejected, at };
+}
+export function parseControlResult(payload) {
+  const p = json(payload);
+  if (!p || !RESULT_STATUSES.includes(p.status) || !(p.reqId === null || shortText(p.reqId))) return null;
+  if (p.cmdId !== undefined && !shortText(p.cmdId)) return null;
+  if (p.reason !== undefined && !shortText(p.reason)) return null;
+  const { reqId, cmdId, status, reason } = p;
+  return { reqId, cmdId, status, reason };
+}
+export function parseMessage(topic, payload) {
+  if (topic === APP.telemetry) return parseTelemetry(payload);
+  if (topic === APP.status) return parseStatus(payload);
+  if (topic === APP.controlResult) return parseControlResult(payload);
   return null;
 }
+
 export class LiveAdapter {
   constructor({ connect = mqtt.connect, now = Date.now } = {}) {
     this.connectClient = connect;
     this.now = now;
-    this.status = "Disconnected";
+    this.status = "Disconnected"; // trạng thái kết nối broker của web
     this.error = "";
-    this.values = {};
-    this.received = {};
-    this.events = [];
-    this.history = [];
-    this.rejected = 0;
+    this.values = {};    // topic → payload đã parse (telemetry, status)
+    this.received = {};  // topic → ms nhận tại web
+    this.events = [];    // nhật ký hiển thị, tối đa 100
+    this.history = [];   // mực nước theo thời gian cho biểu đồ, tối đa 600 điểm
+    this.commands = [];  // yêu cầu điều khiển gần nhất (mới nhất trước), tối đa 20
+    this.rejected = 0;   // số gói web bỏ (sai contract hoặc retained)
     this.session = 0;
+    this.requestCount = 0;
   }
   clearTelemetry() {
     this.values = {};
     this.received = {};
     this.history = [];
   }
+  log(topic, payload) {
+    const at = this.now();
+    this.events.unshift({ time: new Date(at).toLocaleTimeString(), timestamp: new Date(at).toISOString(), topic: topic.replace(`${BASE}/`, ""), payload });
+    this.events.length = Math.min(100, this.events.length);
+  }
   connect(url) {
     let endpoint;
-    try { endpoint = new URL(url); } catch { /* report the same actionable error */ }
+    try { endpoint = new URL(url); } catch { /* báo cùng một lỗi dễ hiểu */ }
     if (!endpoint || !["ws:", "wss:"].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.hash) {
-      throw new Error("Cần endpoint WebSocket ws:// hoặc wss:// đã xác minh. Port 1883 không dùng được trong browser.");
+      throw new Error("Cần endpoint WebSocket ws:// hoặc wss://. Port 1883 không dùng được trong browser.");
     }
     this.disconnect();
     this.clearTelemetry();
     this.events = [];
+    this.commands = [];
     this.error = "";
     this.rejected = 0;
     this.status = "Connecting";
@@ -66,7 +132,7 @@ export class LiveAdapter {
       if (!current()) return;
       subscription++;
       this.status = status;
-      // Keep receipt metadata for last-seen display, never expose cached values.
+      // Giữ mốc nhận để hiển thị "lần cuối", không bao giờ hiển thị lại giá trị cũ.
       this.values = {};
     };
     client.on("connect", () => {
@@ -75,11 +141,11 @@ export class LiveAdapter {
       this.status = "Subscribing";
       this.error = "";
       const attempt = ++subscription;
-      client.subscribe(TOPICS, { qos: 0 }, (error, granted) => {
+      client.subscribe(TOPICS, { qos: 1 }, (error, granted) => {
         if (!current() || attempt !== subscription || this.status !== "Subscribing") return;
-        if (error || !TOPICS.every(topic => granted?.some(g => g.topic === topic && g.qos === 0))) {
+        if (error || !TOPICS.every(topic => granted?.some(g => g.topic === topic && g.qos <= 2))) {
           unavailable("Subscribe failed");
-          this.error = error?.message || "Broker không chấp nhận đủ 4 topic QoS 0.";
+          this.error = error?.message || `Broker không chấp nhận đủ ${TOPICS.length} topic.`;
           return;
         }
         this.status = "Connected";
@@ -95,22 +161,29 @@ export class LiveAdapter {
     client.on("message", (topic, data, packet = {}) => {
       if (!current() || this.status !== "Connected" || !TOPICS.includes(topic)) return;
       const payload = data.toString();
-      // Firmware is non-retained and lacks device timestamps. A retained value
-      // may be arbitrarily old, so receiving it is not proof of fresh telemetry.
-      if (packet.retain || parseTelemetry(topic, payload) === null) {
+      const parsed = parseMessage(topic, payload);
+      // Node-RED không gửi retained; tin retained có thể cũ tùy ý nên không được coi là dữ liệu mới.
+      if (packet.retain || parsed === null) {
         this.rejected++;
         return;
       }
+      this.log(topic, payload);
+      if (topic === APP.controlResult) return this.applyResult(parsed);
       const at = this.now();
-      this.values[topic] = payload;
+      this.values[topic] = parsed;
       this.received[topic] = at;
-      this.events.unshift({ time: new Date(at).toLocaleTimeString(), timestamp: new Date(at).toISOString(), topic, payload });
-      this.events.length = Math.min(100, this.events.length);
-      if (topic === TOPICS[0]) {
-        this.history.push({ time: at / 1000, level: Number(payload) });
+      if (topic === APP.telemetry) {
+        this.history.push({ time: at / 1000, level: parsed.water });
         if (this.history.length > 600) this.history.shift();
       }
     });
+  }
+  applyResult(result) {
+    const command = this.commands.find(c => c.reqId === result.reqId);
+    if (!command) return; // kết quả của tab/web khác
+    command.status = result.status;
+    command.reason = result.reason ?? null;
+    command.updatedAt = this.now();
   }
   fresh(topic) {
     const age = this.now() - this.received[topic];
@@ -120,22 +193,58 @@ export class LiveAdapter {
     const at = this.received[topic];
     return {
       topic,
-      value: this.fresh(topic) ? parseTelemetry(topic, this.values[topic]) : null,
+      value: this.fresh(topic) ? this.values[topic] : null,
       freshness: this.fresh(topic) ? "fresh" : this.status === "Connected" && at != null ? "stale" : "unavailable",
       receivedAt: at == null ? null : new Date(at).toISOString(),
       ageSeconds: at == null ? null : Math.max(0, (this.now() - at) / 1000),
     };
   }
   snapshot(animationSeconds = 0) {
+    const t = this.telemetry(APP.telemetry).value;
+    const st = this.telemetry(APP.status).value;
     return {
-      source: "LIVE", controlMode: null, simulationStatus: "live",
-      waterLevel: this.telemetry(TOPICS[0]).value,
-      rainEnabled: this.telemetry(TOPICS[1]).value,
-      pumpState: this.telemetry(TOPICS[2]).value,
-      systemStatus: this.telemetry(TOPICS[3]).value,
-      pumpOutflow: null, // Contract has no flow sensor.
-      simulationTime: animationSeconds, // Visual clock only; no water integration.
+      source: "LIVE", simulationStatus: "live",
+      controlMode: t?.mode ?? null,
+      waterLevel: t?.water ?? null,
+      rainEnabled: t?.rain ?? null,
+      pumpState: t?.pump ?? null,
+      // ONLINE chỉ khi Node-RED còn phát status và báo thiết bị đã PASS + còn keepalive.
+      systemStatus: st ? (st.auth === "PASS" && st.online ? "ONLINE" : "OFFLINE") : null,
+      auth: st?.auth ?? null,
+      pumpOutflow: null, // không có cảm biến lưu lượng
+      simulationTime: animationSeconds, // đồng hồ hình ảnh, không tích phân nước
     };
+  }
+  // Trạng thái hiển thị của một yêu cầu: PENDING/SENT quá CONTROL_RESPONSE_MS thành NO_RESPONSE.
+  commandStatus(command) {
+    const waiting = command.status === "PENDING" || command.status === "SENT";
+    return waiting && this.now() - command.updatedAt >= CONTROL_RESPONSE_MS ? "NO_RESPONSE" : command.status;
+  }
+  // null nếu được phép gửi lệnh, ngược lại mã lý do.
+  controlBlocker(cmd = "PUMP_ON") {
+    if (!COMMANDS.includes(cmd)) return "BAD_CMD";
+    if (this.status !== "Connected") return "NOT_CONNECTED";
+    const st = this.telemetry(APP.status).value;
+    if (!st) return "NODE_RED_SILENT";
+    if (st.auth !== "PASS") return "NOT_AUTHENTICATED";
+    if (!st.online) return "DEVICE_OFFLINE";
+    const t = this.telemetry(APP.telemetry).value;
+    if (!t) return "NO_TELEMETRY";
+    if (t.mode !== "MANUAL") return "AUTO_MODE";
+    if (this.commands.some(c => ["PENDING", "SENT"].includes(this.commandStatus(c)))) return "BUSY";
+    return null;
+  }
+  sendControl(cmd) {
+    const blocker = this.controlBlocker(cmd);
+    if (blocker) throw new Error(blocker);
+    const at = this.now();
+    const reqId = `web-${at.toString(36)}-${++this.requestCount}`;
+    const payload = JSON.stringify({ reqId, cmd });
+    this.client.publish(APP.controlRequest, payload, { qos: 1, retain: false });
+    this.commands.unshift({ reqId, cmd, status: "PENDING", reason: null, at, updatedAt: at });
+    this.commands.length = Math.min(20, this.commands.length);
+    this.log(APP.controlRequest, payload);
+    return reqId;
   }
   disconnect() {
     this.session++;

@@ -1,4 +1,6 @@
 // LOCAL TEST FIXTURE ONLY: not ESP32 telemetry and never forwards to any broker.
+// Mini broker MQTT-over-WebSocket trên localhost: chuyển publish giữa các client đang
+// subscribe (hỗ trợ wildcard + và #), để test giả lập được Node-RED và web cùng lúc.
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import mqttPacket from 'mqtt-packet';
@@ -10,9 +12,20 @@ export async function createFixture(port = 0) {
   const events = [];
   const log = (event, data = {}) => events.push({at:new Date().toISOString(),event,...data});
   const send = (ws, packet) => ws.readyState === 1 && ws.send(mqttPacket.generate(packet));
+  const matches = (filter, topic) => {
+    const f = filter.split('/'), t = topic.split('/');
+    for (let i = 0; i < f.length; i++) {
+      if (f[i] === '#') return true;
+      if (i >= t.length || (f[i] !== '+' && f[i] !== t[i])) return false;
+    }
+    return f.length === t.length;
+  };
+  const deliver = (topic, payload, retain) => {
+    for (const [ws, topics] of clients) if([...topics].some(f=>matches(f,topic))) send(ws, {cmd:'publish',qos:0,retain:!!retain,topic,payload});
+  };
   const inject = (values) => {
     for (const value of values) {
-      for (const [ws, topics] of clients) if(topics.has(value.topic)) send(ws, {cmd:'publish',qos:0,retain:!!value.retain,topic:value.topic,payload:value.payload});
+      deliver(value.topic, value.payload, value.retain);
       log('fixture-packet', value);
     }
   };
@@ -52,7 +65,11 @@ export async function createFixture(port = 0) {
       }
       if(packet.cmd === 'pingreq') send(ws,{cmd:'pingresp'});
       if(packet.cmd === 'disconnect') ws.close();
-      if(packet.cmd === 'publish') log('unexpected-client-publish',{topic:packet.topic});
+      if(packet.cmd === 'publish'){
+        log('client-publish',{topic:packet.topic,payload:packet.payload.toString()});
+        if(packet.qos === 1) send(ws,{cmd:'puback',messageId:packet.messageId});
+        deliver(packet.topic, packet.payload, false);
+      }
     });
   });
   await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
@@ -61,5 +78,5 @@ export async function createFixture(port = 0) {
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href){
   const fixture=await createFixture(Number(process.env.LIVE_FIXTURE_PORT||18884));
-  console.log(`TEST FIXTURE ONLY ${fixture.url}; no ESP32, no public publishing`);
+  console.log(`TEST FIXTURE ONLY ${fixture.url}; no ESP32, localhost only`);
 }

@@ -1,192 +1,325 @@
+// Smart Basement Flood Monitor — firmware ESP32, kiến trúc 4 tầng MQTT.
+//
+// Hai FreeRTOS task:
+//   control task  đọc cảm biến, chạy hysteresis AUTO 70/40 hoặc lệnh MANUAL, xuất GPIO26.
+//                 Không đụng tới mạng nên bơm vẫn hoạt động khi mất Wi-Fi/MQTT/Node-RED.
+//   network task  Wi-Fi, MQTT và 4 tầng topic: authentication, collect, control, keep_alive.
+// Thông số: include/config.h. Contract MQTT: docs/ARCHITECTURE.md.
+
 #include <Arduino.h>
-#include <WiFi.h>
+#include <ArduinoJson.h>
 #include <PubSubClient.h>
-#include <esp_system.h>
-#include <string.h>
+#include <WiFi.h>
 
-const int PUMP_PIN = 26;
-const int WATER_PIN = 34;
-const int RAIN_PIN = 27;
-const int MODE_PIN = 25;
+#include "config.h"
 
-const float LOW_THRESHOLD = 40.0;
-const float HIGH_THRESHOLD = 70.0;
+// ===================== Trạng thái dùng chung giữa hai task =====================
 
-const char* WIFI_SSID = "Wokwi-GUEST";
-const char* WIFI_PASSWORD = "";
-const char* MQTT_SERVER = "broker.hivemq.com";
-const int MQTT_PORT = 1883;
+struct SharedState {
+    int rawAdc;               // giá trị ADC thô GPIO34 (0..4095)
+    float waterPercent;       // mực nước % = rawAdc * 100 / 4095
+    bool raining;             // true khi GPIO27 ở LOW
+    bool manualMode;          // true khi GPIO25 ở LOW (MANUAL)
+    bool pumpOn;              // trạng thái output GPIO26 hiện tại
+    bool manualPumpCommand;   // lệnh bơm cuối cùng nhận qua MQTT, dùng khi MANUAL
+};
 
-const char* TOPIC_WATER = "basement/sensor/water";
-const char* TOPIC_RAIN = "basement/sensor/rain";
-const char* TOPIC_PUMP_STATE = "basement/pump/state";
-const char* TOPIC_SYSTEM_STATUS = "basement/system/status";
-const char* TOPIC_PUMP_CMD = "basement/pump/cmd";
+SharedState shared = {0, 0.0f, false, false, false, false};
+// Khóa ngắn bảo vệ `shared`; chỉ giữ trong vài lệnh gán, không gọi hàm chậm bên trong.
+portMUX_TYPE sharedMux = portMUX_INITIALIZER_UNLOCKED;
 
-const unsigned long MQTT_PUBLISH_INTERVAL = 2000;
-const unsigned long MQTT_RECONNECT_INTERVAL = 5000;
-const unsigned long SERIAL_PRINT_INTERVAL = 1000;
-
-unsigned long lastMqttPublish = 0;
-unsigned long lastMqttAttempt = 0;
-unsigned long lastSerialPrint = 0;
-
-bool pumpState = false;
-bool manualPumpCommand = false;
-char mqttClientId[48];
-WiFiClient wifiClient;
-PubSubClient mqttClient(wifiClient);
-
-void updatePumpControl(float waterPercent, bool manualMode) {
-    if (manualMode) {
-        pumpState = manualPumpCommand;
-    }
-    else if (waterPercent >= HIGH_THRESHOLD) {
-        pumpState = true;
-    }
-    else if (waterPercent <= LOW_THRESHOLD) {
-        pumpState = false;
-    }
-
-    digitalWrite(PUMP_PIN, pumpState ? HIGH : LOW);
+SharedState readShared() {
+    portENTER_CRITICAL(&sharedMux);
+    SharedState copy = shared;
+    portEXIT_CRITICAL(&sharedMux);
+    return copy;
 }
 
-const char* getWaterStatus(float waterPercent) {
-    if (waterPercent >= HIGH_THRESHOLD) {
-        return "FLOOD";
-    }
-    if (waterPercent <= LOW_THRESHOLD) {
-        return "SAFE";
-    }
+const char* waterStatus(float waterPercent) {
+    if (waterPercent >= HIGH_THRESHOLD) return "FLOOD";
+    if (waterPercent <= LOW_THRESHOLD) return "SAFE";
     return "WARNING";
 }
 
-void connectWiFi() {
-    Serial.print("Connecting to WiFi...");
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+// ===================== Control task =====================
 
-    int attempts = 0;
-    while (WiFi.status() != WL_CONNECTED && attempts < 20) {
-        delay(500);
-        Serial.print(".");
-        attempts++;
-    }
-    Serial.println();
+void controlTask(void*) {
+    TickType_t lastWake = xTaskGetTickCount();
+    for (;;) {
+        int raw = analogRead(WATER_PIN);
+        float water = raw * 100.0f / ADC_MAX;
+        bool raining = digitalRead(RAIN_PIN) == LOW;
+        bool manual = digitalRead(MODE_PIN) == LOW;
 
-    if (WiFi.status() == WL_CONNECTED) {
-        Serial.println("WiFi connected");
-        Serial.print("SSID: ");
-        Serial.println(WIFI_SSID);
-        Serial.print("IP Address: ");
-        Serial.println(WiFi.localIP());
+        portENTER_CRITICAL(&sharedMux);
+        bool pump = shared.pumpOn;
+        if (manual) {
+            pump = shared.manualPumpCommand;
+        } else if (water >= HIGH_THRESHOLD) {
+            pump = true;
+        } else if (water <= LOW_THRESHOLD) {
+            pump = false;
+        }  // giữa hai ngưỡng: giữ nguyên (hysteresis)
+        shared.rawAdc = raw;
+        shared.waterPercent = water;
+        shared.raining = raining;
+        shared.manualMode = manual;
+        shared.pumpOn = pump;
+        portEXIT_CRITICAL(&sharedMux);
+
+        digitalWrite(PUMP_PIN, pump ? HIGH : LOW);
+        vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
     }
-    else {
-        Serial.println("WiFi connection FAILED");
-        Serial.println("Local sensor/pump control continues.");
+}
+
+// ===================== Network task: MQTT 4 tầng =====================
+
+enum class AuthState { UNAUTH, PENDING, AUTHED };
+const char* authStateName(AuthState s) {
+    switch (s) {
+        case AuthState::PENDING: return "PENDING";
+        case AuthState::AUTHED: return "PASS";
+        default: return "UNAUTH";
     }
+}
+
+WiFiClient wifiClient;
+PubSubClient mqttClient(wifiClient);
+
+AuthState authState = AuthState::UNAUTH;
+char sessionKey[64] = "";   // key Node-RED cấp khi PASS; rỗng khi chưa auth
+char mqttClientId[48];      // client id MQTT, duy nhất mỗi lần khởi động
+uint32_t collectSeq = 0;    // trường "seq" của collect, tăng mỗi tin
+
+// Topic đầy đủ, ghép từ TOPIC_PREFIX/DEVICE_ID lúc khởi động.
+char topicAuthRequest[96];
+char topicAuthResult[96];
+char topicCollect[96];
+char topicControl[96];
+char topicControlAck[96];
+char topicKeepalive[96];
+char lwtPayload[64];        // payload LWT {"id":...,"status":"OFFLINE"}
+
+// Mốc millis() của lần làm gần nhất.
+unsigned long lastAuthRequest = 0;
+unsigned long lastCollect = 0;
+unsigned long lastKeepalive = 0;
+unsigned long lastMqttAttempt = 0;
+unsigned long lastWifiAttempt = 0;
+unsigned long lastSerialPrint = 0;
+
+unsigned long elapsedSince(unsigned long since) { return millis() - since; }
+
+void buildTopics() {
+    const char* base[] = {TOPIC_PREFIX, DEVICE_ID};
+    snprintf(topicAuthRequest, sizeof(topicAuthRequest), "%s/%s/auth/request", base[0], base[1]);
+    snprintf(topicAuthResult, sizeof(topicAuthResult), "%s/%s/auth/result", base[0], base[1]);
+    snprintf(topicCollect, sizeof(topicCollect), "%s/%s/collect", base[0], base[1]);
+    snprintf(topicControl, sizeof(topicControl), "%s/%s/control", base[0], base[1]);
+    snprintf(topicControlAck, sizeof(topicControlAck), "%s/%s/control/ack", base[0], base[1]);
+    snprintf(topicKeepalive, sizeof(topicKeepalive), "%s/%s/keepalive", base[0], base[1]);
+    snprintf(lwtPayload, sizeof(lwtPayload), "{\"id\":\"%s\",\"status\":\"OFFLINE\"}", DEVICE_ID);
+}
+
+// PubSubClient chỉ publish được QoS 0; không bao giờ retained.
+bool publishJson(const char* topic, const JsonDocument& doc) {
+    char buffer[384];
+    size_t length = serializeJson(doc, buffer, sizeof(buffer));
+    if (length == 0 || length >= sizeof(buffer)) {
+        Serial.println("JSON quá dài, không gửi");
+        return false;
+    }
+    return mqttClient.publish(topic, reinterpret_cast<const uint8_t*>(buffer), length, false);
+}
+
+void clearSession() {
+    authState = AuthState::UNAUTH;
+    sessionKey[0] = '\0';
+}
+
+// (1a) Gửi id + mật khẩu để xin session key.
+void sendAuthRequest() {
+    JsonDocument doc;
+    doc["id"] = DEVICE_ID;
+    doc["passwd"] = DEVICE_PASSWD;
+    doc["fw"] = FW_VERSION;
+    bool sent = publishJson(topicAuthRequest, doc);
+    authState = AuthState::PENDING;
+    lastAuthRequest = millis();
+    Serial.println(sent ? "MQTT TX auth/request" : "MQTT TX auth/request FAILED");
+}
+
+// (2a) Gửi dữ liệu cảm biến.
+void sendCollect() {
+    SharedState s = readShared();
+    char water[12];
+    snprintf(water, sizeof(water), "%.2f", s.waterPercent);  // 2 chữ số thập phân
+    JsonDocument doc;
+    doc["id"] = DEVICE_ID;
+    doc["key"] = sessionKey;
+    doc["seq"] = collectSeq++;
+    doc["water"] = serialized(water);
+    doc["rain"] = s.raining;
+    doc["pump"] = s.pumpOn;
+    doc["mode"] = s.manualMode ? "MANUAL" : "AUTO";
+    doc["rssi"] = WiFi.RSSI();
+    doc["uptime"] = millis() / 1000;
+    if (!publishJson(topicCollect, doc)) Serial.println("MQTT TX collect FAILED");
+    lastCollect = millis();
+}
+
+// (4a) Báo còn sống.
+void sendKeepalive() {
+    JsonDocument doc;
+    doc["id"] = DEVICE_ID;
+    doc["key"] = sessionKey;
+    doc["uptime"] = millis() / 1000;
+    if (!publishJson(topicKeepalive, doc)) Serial.println("MQTT TX keepalive FAILED");
+    lastKeepalive = millis();
+}
+
+// (1d) Kết quả auth từ Node-RED.
+void handleAuthResult(const JsonDocument& doc) {
+    const char* result = doc["result"] | "";
+    const char* key = doc["key"] | "";
+    const char* reason = doc["reason"] | "";
+    if (strcmp(result, "PASS") == 0 && strlen(key) > 0 && strlen(key) < sizeof(sessionKey)) {
+        strcpy(sessionKey, key);
+        authState = AuthState::AUTHED;
+        Serial.println("MQTT RX auth/result PASS");
+        sendKeepalive();  // để Node-RED báo ONLINE ngay
+        sendCollect();
+        return;
+    }
+    clearSession();
+    Serial.print("MQTT RX auth/result FAIL ");
+    Serial.println(reason);
+    // Key hết hạn (vd Node-RED khởi động lại): auth lại ngay. Lỗi khác: chờ AUTH_RETRY_MS.
+    lastAuthRequest = strcmp(reason, "SESSION_EXPIRED") == 0 ? millis() - AUTH_RETRY_MS : millis();
+}
+
+// (3b) Lệnh điều khiển từ Node-RED, (3c) trả ack.
+void handleControl(const JsonDocument& doc) {
+    const char* key = doc["key"] | "";
+    if (authState != AuthState::AUTHED || strcmp(key, sessionKey) != 0) {
+        Serial.println("MQTT RX control bị bỏ: sai key hoặc chưa auth");
+        return;
+    }
+    const char* cmd = doc["cmd"] | "";
+    char cmdId[64];
+    strlcpy(cmdId, doc["cmdId"] | "", sizeof(cmdId));
+    bool isOn = strcmp(cmd, "PUMP_ON") == 0;
+    bool valid = isOn || strcmp(cmd, "PUMP_OFF") == 0;
+
+    bool applied = false;
+    const char* reason = nullptr;
+    bool pumpAfter;
+    portENTER_CRITICAL(&sharedMux);
+    if (!valid) {
+        reason = "BAD_CMD";
+    } else if (!shared.manualMode) {
+        reason = "AUTO_MODE";  // AUTO: hysteresis quyết định, bỏ qua lệnh
+    } else {
+        shared.manualPumpCommand = isOn;
+        applied = true;
+    }
+    pumpAfter = applied ? shared.manualPumpCommand : shared.pumpOn;
+    portEXIT_CRITICAL(&sharedMux);
+
+    JsonDocument ack;
+    ack["id"] = DEVICE_ID;
+    ack["key"] = sessionKey;
+    ack["cmdId"] = cmdId;
+    ack["applied"] = applied;
+    ack["pump"] = pumpAfter;
+    if (reason) ack["reason"] = reason;
+    publishJson(topicControlAck, ack);
+    Serial.print("MQTT RX control ");
+    Serial.print(cmd);
+    Serial.println(applied ? " -> APPLIED" : " -> IGNORED");
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
-    Serial.println("----------------------------");
-    Serial.println("MQTT RX");
-    Serial.print("Topic   : ");
-    Serial.println(topic);
-    Serial.print("Payload : ");
-    Serial.write(payload, length);
-    Serial.println();
+    // So topic trước: topic và payload nằm trong bộ đệm của PubSubClient,
+    // sẽ bị ghi đè khi publish ack bên dưới.
+    bool isAuthResult = strcmp(topic, topicAuthResult) == 0;
+    bool isControl = strcmp(topic, topicControl) == 0;
+    if (!isAuthResult && !isControl) return;
 
-    char command[4]; // ON/OFF plus a terminating null byte.
-    if (strcmp(topic, TOPIC_PUMP_CMD) != 0 || length >= sizeof(command)) {
-        Serial.println("Command : INVALID");
-        Serial.println("----------------------------");
+    JsonDocument doc;  // const char* input → ArduinoJson sao chép chuỗi, an toàn sau khi bộ đệm đổi
+    DeserializationError error = deserializeJson(doc, reinterpret_cast<const char*>(payload), length);
+    if (error) {
+        Serial.print("MQTT RX JSON lỗi: ");
+        Serial.println(error.c_str());
         return;
     }
-
-    memcpy(command, payload, length);
-    command[length] = '\0';
-
-    if (length == 2 && strcmp(command, "ON") == 0) {
-        manualPumpCommand = true;
-        Serial.println("Command : VALID ON");
-    }
-    else if (length == 3 && strcmp(command, "OFF") == 0) {
-        manualPumpCommand = false;
-        Serial.println("Command : VALID OFF");
-    }
-    else {
-        Serial.println("Command : INVALID");
-    }
-    Serial.println("----------------------------");
+    if (isAuthResult) handleAuthResult(doc);
+    else handleControl(doc);
 }
 
-void connectMQTT() {
-    if (WiFi.status() != WL_CONNECTED || mqttClient.connected()) {
-        return;
-    }
-
-    IPAddress mqttIp;
-    if (WiFi.hostByName(MQTT_SERVER, mqttIp)) {
-        Serial.print("MQTT Broker IP: ");
-        Serial.println(mqttIp);
-    }
-    else {
-        Serial.println("MQTT DNS FAILED");
-        lastMqttAttempt = millis();
-        return;
-    }
-
-    Serial.println("Connecting to MQTT...");
-    if (mqttClient.connect(mqttClientId)) {
-        Serial.println("MQTT connected");
-        if (mqttClient.subscribe(TOPIC_PUMP_CMD)) {
-            Serial.println("Subscribed:");
-        }
-        else {
-            Serial.println("Subscribe FAILED:");
-        }
-        Serial.println(TOPIC_PUMP_CMD);
-    }
-    else {
-        Serial.println("MQTT connection FAILED");
-        Serial.print("State: ");
-        Serial.println(mqttClient.state());
-    }
+void connectMqtt() {
     lastMqttAttempt = millis();
-}
-
-void publishMqttData(float waterPercent, bool isRaining) {
-    if (!mqttClient.connected()) {
+    Serial.println("Connecting to MQTT...");
+    // LWT: broker tự gửi lwtPayload vào topic keepalive nếu ESP32 mất kết nối đột ngột.
+    if (!mqttClient.connect(mqttClientId, topicKeepalive, 1, false, lwtPayload)) {
+        Serial.print("MQTT connection FAILED, state ");
+        Serial.println(mqttClient.state());
         return;
     }
+    Serial.println("MQTT connected");
+    mqttClient.subscribe(topicAuthResult, 1);
+    mqttClient.subscribe(topicControl, 1);
+    clearSession();  // phiên MQTT mới luôn auth lại
+    sendAuthRequest();
+}
 
-    char waterPayload[16];
-    snprintf(waterPayload, sizeof(waterPayload), "%.2f", waterPercent);
-    const char* rainPayload = isRaining ? "1" : "0";
-    const char* pumpPayload = pumpState ? "ON" : "OFF";
+void printStatus() {
+    SharedState s = readShared();
+    Serial.println("============================");
+    Serial.printf("Water ADC    : %d\n", s.rawAdc);
+    Serial.printf("Water Level  : %.2f %%\n", s.waterPercent);
+    Serial.printf("Water Status : %s\n", waterStatus(s.waterPercent));
+    Serial.printf("Rain Status  : %s\n", s.raining ? "RAIN" : "NO_RAIN");
+    Serial.printf("Mode         : %s\n", s.manualMode ? "MANUAL" : "AUTO");
+    if (s.manualMode) Serial.printf("Manual Cmd   : %s\n", s.manualPumpCommand ? "ON" : "OFF");
+    Serial.printf("Pump         : %s\n", s.pumpOn ? "ON" : "OFF");
+    Serial.printf("WiFi         : %s\n", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
+    Serial.printf("MQTT         : %s\n", mqttClient.connected() ? "CONNECTED" : "DISCONNECTED");
+    Serial.printf("Auth         : %s\n", authStateName(authState));
+    Serial.println("============================");
+    lastSerialPrint = millis();
+}
 
-    bool waterSent = mqttClient.publish(TOPIC_WATER, waterPayload);
-    bool rainSent = mqttClient.publish(TOPIC_RAIN, rainPayload);
-    bool pumpSent = mqttClient.publish(TOPIC_PUMP_STATE, pumpPayload);
-    bool statusSent = mqttClient.publish(TOPIC_SYSTEM_STATUS, "ONLINE");
-
-    if (waterSent && rainSent && pumpSent && statusSent) {
-        Serial.print("MQTT Publish: water=");
-        Serial.print(waterPayload);
-        Serial.print(" rain=");
-        Serial.print(rainPayload);
-        Serial.print(" pump=");
-        Serial.print(pumpPayload);
-        Serial.println(" status=ONLINE");
-    }
-    else {
-        Serial.println("MQTT Publish FAILED: one or more messages not sent.");
+void networkTask(void*) {
+    for (;;) {
+        if (WiFi.status() != WL_CONNECTED) {
+            if (authState != AuthState::UNAUTH) clearSession();
+            if (elapsedSince(lastWifiAttempt) >= WIFI_RETRY_MS) {
+                lastWifiAttempt = millis();
+                WiFi.reconnect();
+            }
+        } else if (!mqttClient.connected()) {
+            if (authState != AuthState::UNAUTH) clearSession();
+            if (elapsedSince(lastMqttAttempt) >= MQTT_RECONNECT_MS) connectMqtt();
+        } else {
+            mqttClient.loop();  // nhận auth/result, control → gọi mqttCallback
+            if (authState != AuthState::AUTHED) {
+                if (elapsedSince(lastAuthRequest) >= AUTH_RETRY_MS) sendAuthRequest();
+            } else {
+                if (elapsedSince(lastCollect) >= COLLECT_INTERVAL_MS) sendCollect();
+                if (elapsedSince(lastKeepalive) >= KEEPALIVE_INTERVAL_MS) sendKeepalive();
+            }
+        }
+        if (elapsedSince(lastSerialPrint) >= SERIAL_PRINT_MS) printStatus();
+        vTaskDelay(pdMS_TO_TICKS(NETWORK_LOOP_DELAY_MS));
     }
 }
+
+// ===================== Khởi động =====================
 
 void setup() {
     pinMode(PUMP_PIN, OUTPUT);
-    updatePumpControl(0.0, false); // Initialize Pump OFF before network setup.
+    digitalWrite(PUMP_PIN, LOW);  // bơm tắt trước khi làm gì khác
     pinMode(WATER_PIN, INPUT);
     analogReadResolution(12);
     pinMode(RAIN_PIN, INPUT_PULLUP);
@@ -194,73 +327,39 @@ void setup() {
 
     Serial.begin(115200);
     delay(500);
+    setCpuFrequencyMhz(CPU_FREQ_MHZ);
     Serial.println("================================");
     Serial.println("IoT Basement Flood Monitor");
-    Serial.println("P9 - AUTO / MANUAL PUMP CONTROL");
+    Serial.println("FW " FW_VERSION " - MQTT 4 layers");
+    Serial.printf("Device ID: %s, CPU %lu MHz\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
     Serial.println("================================");
 
-    connectWiFi();
-    String clientId = "basement-" + WiFi.macAddress() + "-" + String(esp_random(), HEX);
-    clientId.toCharArray(mqttClientId, sizeof(mqttClientId));
-    Serial.print("MQTT Client ID: ");
-    Serial.println(mqttClientId);
+    buildTopics();
+    // Control task chạy trước mạng: bơm hoạt động ngay cả khi Wi-Fi chưa kết nối.
+    xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);
 
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(WIFI_MODEM_SLEEP ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    lastWifiAttempt = millis();
+    Serial.print("Connecting to WiFi");
+    for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) {
+        delay(500);
+        Serial.print(".");
+    }
+    Serial.println(WiFi.status() == WL_CONNECTED ? " connected" : " FAILED, sẽ thử lại");
+
+    snprintf(mqttClientId, sizeof(mqttClientId), "%s-%08lx", DEVICE_ID, static_cast<unsigned long>(esp_random()));
     mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
     mqttClient.setCallback(mqttCallback);
-    wifiClient.setTimeout(10); // Seconds, in this ESP32 WiFiClient version.
-    mqttClient.setSocketTimeout(15); // MQTT response timeout in seconds.
-    connectMQTT();
+    mqttClient.setBufferSize(MQTT_BUFFER_SIZE);
+    mqttClient.setKeepAlive(MQTT_KEEPALIVE_S);
+    mqttClient.setSocketTimeout(15);  // giây chờ phản hồi của broker
+    wifiClient.setTimeout(10);        // giây, với WiFiClient của bản ESP32 này
+
+    xTaskCreatePinnedToCore(networkTask, "network", 8192, nullptr, 1, nullptr, 1);
 }
 
 void loop() {
-    if (WiFi.status() == WL_CONNECTED) {
-        if (mqttClient.connected()) {
-            mqttClient.loop();
-        }
-        else if (millis() - lastMqttAttempt >= MQTT_RECONNECT_INTERVAL) {
-            connectMQTT();
-        }
-    }
-
-    int rawADC = analogRead(WATER_PIN);
-    float waterPercent = (rawADC * 100.0) / 4095.0;
-    bool isRaining = digitalRead(RAIN_PIN) == LOW;
-    bool manualMode = digitalRead(MODE_PIN) == LOW;
-    updatePumpControl(waterPercent, manualMode);
-
-    if (mqttClient.connected() &&
-        millis() - lastMqttPublish >= MQTT_PUBLISH_INTERVAL) {
-        lastMqttPublish = millis();
-        publishMqttData(waterPercent, isRaining);
-    }
-
-    if (millis() - lastSerialPrint >= SERIAL_PRINT_INTERVAL) {
-        lastSerialPrint = millis();
-        Serial.println("============================");
-        Serial.print("Water ADC    : ");
-        Serial.println(rawADC);
-        Serial.print("Water Level  : ");
-        Serial.print(waterPercent, 2);
-        Serial.println(" %");
-        Serial.print("Water Status : ");
-        Serial.println(getWaterStatus(waterPercent));
-        Serial.print("Rain Status  : ");
-        Serial.println(isRaining ? "RAIN" : "NO_RAIN");
-        Serial.print("Mode         : ");
-        Serial.println(manualMode ? "MANUAL" : "AUTO");
-        if (manualMode) {
-            Serial.print("Manual Cmd   : ");
-            Serial.println(manualPumpCommand ? "ON" : "OFF");
-        }
-        Serial.print("Pump         : ");
-        Serial.println(pumpState ? "ON" : "OFF");
-        Serial.print("WiFi         : ");
-        Serial.println(WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
-        Serial.print("MQTT         : ");
-        Serial.println(mqttClient.connected() ? "CONNECTED" : "DISCONNECTED");
-        Serial.println("============================");
-        Serial.println();
-    }
-
-    delay(10);
+    vTaskDelete(nullptr);  // mọi việc nằm trong control task và network task
 }

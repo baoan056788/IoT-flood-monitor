@@ -30,3 +30,15 @@ id_ed25519
 *.bak
 __pycache__/
 *.pyc
+
+# Firmware: định danh thiết bị thật (mẫu: include/secrets.example.h)
+include/secrets.h
+
+# Node-RED: chỉ commit settings.js, flows.json, functions/, tools/, tests/
+node-red/.env
+node-red/flows_cred.json
+node-red/.flows*.json.backup
+node-red/.config.*.json
+node-red/.config.*.json.backup
+node-red/lib/
+node-red/context/

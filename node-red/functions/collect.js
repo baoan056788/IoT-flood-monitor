@@ -1,0 +1,40 @@
+// Collect service — bước (2b) nhận dữ liệu cảm biến, chuyển tiếp dữ liệu sạch cho web.
+// Vào: "{prefix}/{id}/collect" {id, key, seq, water, rain, pump, mode, rssi, uptime}.
+// Ra : "{prefix}/{id}/app/telemetry" (không có key) hoặc auth/result FAIL SESSION_EXPIRED.
+const { id, base } = topicParts(msg.topic, 1);
+const all = devices();
+const dev = knownDevice(all, id, base);
+if (!dev) return null; // thiết bị lạ: bỏ qua
+const p = parse(msg);
+
+if (!p || !validKey(dev, p)) {
+  dev.rejected++;
+  // Payload đọc được nhưng key sai → thiết bị cần auth lại.
+  const notice = p ? expiredNotice(dev) : null;
+  save(all);
+  return notice ? [[notice]] : null;
+}
+
+const valid =
+  p.id === id &&
+  Number.isInteger(p.seq) && p.seq >= 0 &&
+  typeof p.water === "number" && Number.isFinite(p.water) && p.water >= 0 && p.water <= 100 &&
+  typeof p.rain === "boolean" &&
+  typeof p.pump === "boolean" &&
+  (p.mode === "AUTO" || p.mode === "MANUAL") &&
+  Number.isInteger(p.rssi) &&
+  Number.isInteger(p.uptime) && p.uptime >= 0;
+if (!valid) {
+  dev.rejected++;
+  save(all);
+  node.warn(`collect ${id}: payload ngoài contract`);
+  return null;
+}
+
+dev.mode = p.mode; // Control service dùng để chặn lệnh khi đang AUTO
+save(all);
+node.status({ fill: "blue", shape: "dot", text: `${id} ${p.water}% ${p.pump ? "ON" : "OFF"} ${p.mode}` });
+return [[out(`${base}/app/telemetry`, {
+  seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
+  rssi: p.rssi, uptime: p.uptime, receivedAt: iso(now),
+})]];

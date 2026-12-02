@@ -1,5 +1,7 @@
 # Bàn giao IoT — DEMO V2 và LIVE-01
 
+> **Lịch sử.** Contract `basement/*` và web LIVE chỉ đọc trong tài liệu này đã được thay bởi kiến trúc 4 tầng MQTT + Node-RED: xem [ARCHITECTURE.md](ARCHITECTURE.md). Nội dung bên dưới giữ nguyên làm bằng chứng của lượt bàn giao cũ.
+
 Ngày: **2026-10-29, Asia/Bangkok**.
 
 | Phần | Trạng thái bàn giao |
