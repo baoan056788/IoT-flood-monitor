@@ -1,24 +1,23 @@
 # Smart Basement Digital Twin — web
 
-Đọc [TEAM_HANDOFF](../docs/TEAM_HANDOFF.md) cho quy trình cài đặt/chạy và bàn giao TV2.
+Kiến trúc và contract: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
 - DEMO V2: **PASS/FROZEN**, [quyết định và giới hạn](../docs/DEMO_V2_FREEZE.md).
-- LIVE-01 adapter/frontend: **PASS**, 42/42 tests; [báo cáo](../docs/LIVE_01_INTEGRATION_REPORT.md).
-- ESP32 LIVE end-to-end: **PENDING**, không được thay bằng kết quả fixture/build.
+- LIVE: nhận dữ liệu từ Node-RED qua MQTT-over-WebSocket và gửi yêu cầu điều khiển bơm.
 
 ## Cài và chạy
 
-Môi trường handoff kiểm thử với Node.js 22.18.0 / npm 10.9.3. Cần browser WebGL.
+Đã kiểm thử với Node.js 22 / npm 10. Cần browser WebGL.
 
 ```powershell
-cd D:\HK2\IOT\DA_IoT\iot-flood-monitor\web
+cd web
 npm ci
 npm test
 npm run build
 npm run dev
 ```
 
-Mở URL localhost Vite in ra. Tất cả asset runtime đã có trong `public/assets/`: nhà/SUV, GLB cây/bụi, textures, HDR và water normal. Không cần Blender hoặc chạy lại script tạo/sửa asset. `dist/`, `node_modules/`, `.asset-tools/` và bản tải gốc vegetation không nằm trong Git.
+Mở URL localhost Vite in ra. Tất cả asset runtime đã có trong `public/assets/`; không cần Blender hay chạy lại script tạo asset. `dist/`, `node_modules/`, `.asset-tools/` không nằm trong Git.
 
 ## DEMO
 
@@ -26,34 +25,35 @@ Chọn DEMO → Cân bằng → AUTO CAMERA → Full Auto Demo → CHẠY MÔ PH
 
 Guided Demo phải chọn trước Start; dừng tại bảy checkpoint, NEXT STEP đi tiếp. Manual Orbit/preset chuyển camera thủ công; Resume Auto Camera trả camera tự động. Các điều chỉnh thử nghiệm kết thúc kịch bản đang chạy.
 
-Intake còn tinh tế; volume/hình học minh họa chưa hiệu chuẩn; không chứng nhận mọi camera tùy ý/GPU RTX 2050 hay độ chính xác vật lý chất lưu. Soak DEMO freeze là bằng chứng lịch sử của source tương ứng, không gán thành soak mới của LIVE-01.
+Không sửa `simulation.js`, `demo-director.js`, `water-model.js`, `scene.js` hay assets: đó là phạm vi freeze.
 
-## LIVE chỉ đọc
+## LIVE
 
-Chọn LIVE → kiểm tra endpoint `wss://broker.hivemq.com:8884/mqtt` → Kết nối. Endpoint có bằng chứng CONNACK/SUBACK trong LIVE-01; khả dụng broker có thể thay đổi. Firmware dùng TCP `broker.hivemq.com:1883`; browser cần MQTT-over-WebSocket, không dùng trực tiếp 1883.
+Cần Node-RED đang chạy ([node-red/README.md](../node-red/README.md)). Chọn LIVE → endpoint `wss://broker.hivemq.com:8884/mqtt` → Kết nối.
 
-| Topic subscribe | Payload |
+| Topic (gốc `iot-flood-monitor/group03/esp32-01/`) | Hướng | Dùng để |
+|---|---|---|
+| `app/telemetry` | Node-RED → web | mực nước, mưa, bơm, mode, RSSI, seq |
+| `app/status` | Node-RED → web, mỗi 5 s | auth PASS/FAIL/NONE, ONLINE/OFFLINE, lần keepalive cuối |
+| `app/control/request` | web → Node-RED | yêu cầu `PUMP_ON` / `PUMP_OFF` |
+| `app/control/result` | Node-RED → web | SENT, APPLIED, IGNORED, REJECTED, TIMEOUT |
+
+Card **LIVE · 4 tầng MQTT** hiển thị:
+
+- **Authentication**: kết quả auth gần nhất và phiên bản firmware.
+- **Collect**: dữ liệu mới nhất; quá 10 s không có thì hiện `—` và ẩn mực nước/gauge.
+- **Keep_alive**: ONLINE/OFFLINE theo Node-RED (LWT hoặc 30 s không keepalive).
+- **Node-RED**: quá 10 s không nhận `app/status` nghĩa là Node-RED không chạy hoặc mất kết nối.
+- **Control**: nút Bơm ON/OFF chỉ bật khi thiết bị PASS, ONLINE, có collect mới và đang MANUAL; mỗi lần chỉ một lệnh. Không có kết quả sau 8 s thì hiện NO_RESPONSE.
+
+Quy tắc giữ nguyên từ LIVE-01: kết nối broker không có nghĩa thiết bị ONLINE; reconnect không hiển thị lại dữ liệu cũ; không dùng dữ liệu DEMO để lấp chỗ trống; gói retained hoặc sai contract bị bỏ. Không có cảm biến lưu lượng nên 3D không vẽ dòng xả giả định; hình học nước chỉ minh họa theo %.
+
+## Script
+
+| Script | Công dụng |
 |---|---|
-| basement/sensor/water | decimal percent 0–100 |
-| basement/sensor/rain | 1/0 |
-| basement/pump/state | ON/OFF |
-| basement/system/status | ONLINE |
+| `node scripts/device-sim.mjs` | Thiết bị giả nói đúng contract tầng thiết bị (biến `SIM_MODE`, `DEVICE_PASSWD`, `SIM_DURATION_S`… ghi ở đầu file). Không phải bằng chứng ESP32. |
+| `node scripts/live-contract-probe.mjs` | Chỉ subscribe `iot-flood-monitor/group03/#` qua TCP và WSS trong `PROBE_SECONDS` (mặc định 30), che key/passwd. Đặt `LIVE_PROBE_OUTPUT` để lưu JSON. |
+| `node scripts/mqtt-fixture.mjs` | Broker MQTT-over-WebSocket mini trên localhost, dùng cho test. |
 
-Giữ namespace `basement/...`; namespace `iot-flood-monitor/group03/esp32-01/...` chưa được xác nhận runtime chính thức. Web không publish pump/cmd, không đổi GPIO25 AUTO/MANUAL.
-
-Connected là transport/subscription, không phải thiết bị ONLINE. Timestamp là receipt time tại web; mỗi topic stale từ 10 giây, unknown hiển thị `—` và water/gauge ẩn. Reconnect chờ gói mới, không hồi sinh cache. Không dùng dữ liệu DEMO trong LIVE. Mode/Wi-Fi/ADC raw/flow không có telemetry; flow 3D không giả định, geometry water chỉ minh họa theo %.
-
-## Kiểm thử và thu bằng chứng
-
-`npm test` có local MQTT/WebSocket fixture tách biệt, không ESP32 hoặc public publishing. Fixture không tự khởi động cùng ứng dụng. TV2 phải đối chiếu serial, subscriber và screenshot web bằng firmware đang chạy thật để nghiệm thu E2E.
-
-Probe subscribe-only hai namespace và hai transport, 30 giây:
-
-```powershell
-# Tạo thư mục evidence riêng trước, tránh ghi đè log nghiệm thu cũ.
-$env:LIVE_PROBE_OUTPUT = 'D:\Evidence\LIVE-02\broker-probe.json'
-node scripts/live-contract-probe.mjs
-Remove-Item Env:LIVE_PROBE_OUTPUT
-```
-
-Xem [bằng chứng được chọn](qa/HANDOFF_EVIDENCE.md), [handoff tests/build](qa/handoff/), [báo cáo LIVE-01](../docs/LIVE_01_INTEGRATION_REPORT.md) và [hướng dẫn nhóm](../docs/TEAM_HANDOFF.md). `QA.md`, `V2.md` và các report cũ là lịch sử theo revision, không phải trạng thái nghiệm thu mới nhất.
+`QA.md`, `V2.md` và `qa/**` là bằng chứng lịch sử theo revision, không phải trạng thái hiện tại.
