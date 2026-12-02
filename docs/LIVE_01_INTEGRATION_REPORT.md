@@ -1,5 +1,7 @@
 # LIVE-01 — ESP32 → MQTT → Web 3D
 
+> **Lịch sử.** Contract `basement/*` và web LIVE chỉ đọc trong tài liệu này đã được thay bởi kiến trúc 4 tầng MQTT + Node-RED: xem [ARCHITECTURE.md](ARCHITECTURE.md). Nội dung bên dưới giữ nguyên làm bằng chứng của lượt bàn giao cũ.
+
 Ngày: **2026-10-29, Asia/Bangkok**. Repository: `D:\HK2\IOT\DA_IoT\iot-flood-monitor`.
 
 ## Quyết định và phạm vi
