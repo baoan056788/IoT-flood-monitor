@@ -1,0 +1,14 @@
+{
+  "name": "iot-flood-monitor-node-red",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Node-RED MQTT services (auth, collect, control, keep_alive) cho Smart Basement Flood Monitor",
+  "scripts": {
+    "start": "node-red -u . -s settings.js",
+    "build-flows": "node tools/build-flows.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "node-red": "5.0.10"
+  }
+}
