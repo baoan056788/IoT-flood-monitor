@@ -1,7 +1,12 @@
 import { defineConfig } from "vite";
+const notificationProxy = {
+  "/api/notifications": { target: "http://127.0.0.1:1881", changeOrigin: true },
+};
+
 export default defineConfig({
-  server:{host:"127.0.0.1",proxy:{"/api/notifications":{target:"http://127.0.0.1:1881",changeOrigin:true}}},
-  preview:{host:"127.0.0.1",proxy:{"/api/notifications":{target:"http://127.0.0.1:1881",changeOrigin:true}}},
+  // These ports match the Node-RED allowlist for local Email administration.
+  server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy: notificationProxy },
+  preview: { host: "127.0.0.1", port: 4173, strictPort: true, proxy: notificationProxy },
   build: {
     rollupOptions: {
       output: {
