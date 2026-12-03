@@ -383,8 +383,9 @@ export function createScene(host, onSelect) {
   );
   scene.add(rain);
   const runoff = [];
-  for (let i = 0; i < 9; i++) {
-    let d = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), blue);
+  const runoffGeometry = new T.SphereGeometry(0.07, 8, 6);
+  for (let i = 0; i < 18; i++) {
+    const d = new T.Mesh(runoffGeometry, blue);
     scene.add(d);
     runoff.push(d);
   }
@@ -510,12 +511,17 @@ export function createScene(host, onSelect) {
     }
     attr.needsUpdate = true;
     waterGeo.computeVertexNormals();
-    rain.visible = !!s.rainEnabled;
-    if (s.rainEnabled) {
-      for (let i = 0; i < count; i++) {
+    const rainAmount = !s.rainEnabled ? 0 : s.source === "DEMO" ? s.rainPercent / 100 : 0.65;
+    const rainCount = Math.round(count * rainAmount);
+    const runoffCount = Math.round(runoff.length * rainAmount);
+    rain.visible = rainCount > 0;
+    rainGeo.setDrawRange(0, rainCount * 2);
+    rain.material.opacity = 0.18 + rainAmount * 0.52;
+    if (rainCount > 0) {
+      for (let i = 0; i < rainCount; i++) {
         let j = i * 6;
-        positions[j + 1] -= dt * 10;
-        positions[j + 4] -= dt * 10;
+        positions[j + 1] -= dt * (8 + rainAmount * 5);
+        positions[j + 4] -= dt * (8 + rainAmount * 5);
         const roof =
           Math.abs(positions[j]) < 5.2 && Math.abs(positions[j + 2]) < 4.2
             ? 9.1
@@ -572,9 +578,11 @@ export function createScene(host, onSelect) {
       m.position.copy(flowPath.getPointAt((t * 0.3 + i / 6) % 1));
     });
     runoff.forEach((m, i) => {
-      m.visible = !!s.rainEnabled;
-      let f = (t * 0.4 + i / 9) % 1;
-      m.position.set(-6.9 + Math.sin(i) * 0.5, 3.1 - f * 2.8, -0.6 + f * 7);
+      m.visible = i < runoffCount;
+      if (!m.visible) return;
+      const f = (t * (0.33 + rainAmount * 0.30) + i / runoffCount) % 1;
+      m.scale.set(1 + rainAmount * 2, 0.75, 1 + rainAmount * 3);
+      m.position.set(-6.9 + Math.sin(i) * rainAmount * 0.75, 3.1 - f * 2.8, -0.6 + f * 7);
     });
     pipeCore.visible = xray && flowing;
     pipeShell.transparent = xray;
@@ -632,7 +640,7 @@ export function createScene(host, onSelect) {
         heapUsed:performance.memory?.usedJSHeapSize??null,
         heapTotal:performance.memory?.totalJSHeapSize??null,
         geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
-        source:s.source,level:s.waterLevel,rain:s.rainEnabled,pump:s.pumpState,flow:s.pumpOutflow,xray,explain,
+        source:s.source,level:s.waterLevel,rain:s.rainEnabled,rainCount,runoffCount,pump:s.pumpState,flow:s.pumpOutflow,xray,explain,
         camera:camera.position.toArray(),target:controls.target.toArray(),
         triangles: renderer.info.render.triangles,
         drawCalls: renderer.info.render.calls,

@@ -35,13 +35,13 @@ export function volumeToLevel(v) {
 }
 export const CAPACITY = levelToVolume(100);
 export const RESIDUAL = WATER.pitArea * (WATER.intake - WATER.bottom);
-export function actualOutflow(on, volume, inflow, dt, power = CAPACITY * 0.04) {
+export function actualOutflow(on, volume, inflow, dt, power = CAPACITY * 0.04, residual = RESIDUAL) {
   return on
     ? Math.max(
         0,
         Math.min(
           power,
-          (Math.max(0, volume - RESIDUAL) + Math.max(0, inflow) * dt) / dt,
+          Math.max(0, volume - residual + Math.max(0, inflow) * dt) / dt,
         ),
       )
     : 0;
@@ -51,7 +51,7 @@ export function flowVisible(s) {
     s.source === "DEMO" &&
     s.pumpState === true &&
     s.pumpOutflow > 0 &&
-    levelToHeight(s.waterLevel) > WATER.intake
+    s.waterLevel > 0
   );
 }
 export function decisionText(s) {
@@ -59,10 +59,11 @@ export function decisionText(s) {
     return "LIVE · Chế độ/ADC/lưu lượng chưa có trong MQTT contract; không suy đoán quyết định.";
   if (s.controlMode === "MANUAL")
     return `MANUAL COMMAND → PUMP ${s.pumpState ? "ON" : "OFF"} (AUTO không ghi đè)`;
+  if (s.autoStrategy === "DRAIN") return s.waterLevel > 0 ? "AUTO DRAIN · Có nước → bơm" : "AUTO DRAIN · Khô → tắt";
   if (s.waterLevel >= 70) return "ESP32 DECISION · Water ≥70% → PUMP ON";
   if (s.waterLevel <= 40) return "ESP32 DECISION · Water ≤40% → PUMP OFF";
   return `ESP32 DECISION · 40% < Water <70% → KEEP PREVIOUS STATE (${s.pumpState ? "ON" : "OFF"})`;
 }
 export function sensorText(s) {
-  return `${s.source === "DEMO" ? "SIMULATED" : "LIVE"} · GPIO34 · Water ${s.waterLevel == null ? "—" : clampLevel(s.waterLevel).toFixed(1) + "%"} · Raw ADC: không có telemetry · ON ≥70% / OFF ≤40% · Pump ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"}`;
+  return `${s.source === "DEMO" ? "SIMULATED" : "LIVE"} · GPIO34 · Water ${s.waterLevel == null ? "—" : clampLevel(s.waterLevel).toFixed(1) + "%"} · Raw ADC: không có telemetry · Ngưỡng cảnh báo 40% / 70% · Pump ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"}`;
 }

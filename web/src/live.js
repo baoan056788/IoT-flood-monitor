@@ -23,7 +23,8 @@ export const TOPICS = Object.freeze([APP.telemetry, APP.status, APP.controlResul
 export const FRESHNESS_MS = 10000;
 // Yêu cầu điều khiển không có kết quả nào sau mốc này (ms) thì báo NO_RESPONSE (Node-RED không chạy).
 export const CONTROL_RESPONSE_MS = 8000;
-export const COMMANDS = Object.freeze(["PUMP_ON", "PUMP_OFF"]);
+export const COMMANDS = Object.freeze(["PUMP_ON", "PUMP_OFF", "SET_STRATEGY"]);
+export const STRATEGIES = Object.freeze(["HYSTERESIS", "DRAIN"]);
 const RESULT_STATUSES = ["SENT", "APPLIED", "IGNORED", "REJECTED", "TIMEOUT"];
 
 function json(payload) {
@@ -44,10 +45,12 @@ export function parseTelemetry(payload) {
   const ok = Number.isInteger(p.seq) && p.seq >= 0 &&
     typeof p.water === "number" && Number.isFinite(p.water) && p.water >= 0 && p.water <= 100 &&
     typeof p.rain === "boolean" && typeof p.pump === "boolean" && isMode(p.mode) &&
+    (p.autoStrategy === undefined || STRATEGIES.includes(p.autoStrategy)) &&
     Number.isInteger(p.rssi) && Number.isInteger(p.uptime) && p.uptime >= 0 && isIso(p.receivedAt);
   if (!ok) return null;
   const { seq, water, rain, pump, mode, rssi, uptime, receivedAt } = p;
-  return { seq, water, rain, pump, mode, rssi, uptime, receivedAt };
+  return { seq, water, rain, pump, mode, rssi, uptime, receivedAt,
+    ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}) };
 }
 export function parseStatus(payload) {
   const p = json(payload);
@@ -66,7 +69,8 @@ export function parseControlResult(payload) {
   if (p.cmdId !== undefined && !shortText(p.cmdId)) return null;
   if (p.reason !== undefined && !shortText(p.reason)) return null;
   const { reqId, cmdId, status, reason } = p;
-  return { reqId, cmdId, status, reason };
+  if (p.autoStrategy !== undefined && !STRATEGIES.includes(p.autoStrategy)) return null;
+  return { reqId, cmdId, status, reason, ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}) };
 }
 export function parseMessage(topic, payload) {
   if (topic === APP.telemetry) return parseTelemetry(payload);
@@ -181,6 +185,7 @@ export class LiveAdapter {
   applyResult(result) {
     const command = this.commands.find(c => c.reqId === result.reqId);
     if (!command) return; // kết quả của tab/web khác
+    if (command.cmd === "SET_STRATEGY" && result.status === "APPLIED" && result.autoStrategy !== command.autoStrategy) return;
     command.status = result.status;
     command.reason = result.reason ?? null;
     command.updatedAt = this.now();
@@ -205,6 +210,7 @@ export class LiveAdapter {
     return {
       source: "LIVE", simulationStatus: "live",
       controlMode: t?.mode ?? null,
+      autoStrategy: t?.autoStrategy ?? null,
       waterLevel: t?.water ?? null,
       rainEnabled: t?.rain ?? null,
       pumpState: t?.pump ?? null,
@@ -221,7 +227,7 @@ export class LiveAdapter {
     return waiting && this.now() - command.updatedAt >= CONTROL_RESPONSE_MS ? "NO_RESPONSE" : command.status;
   }
   // null nếu được phép gửi lệnh, ngược lại mã lý do.
-  controlBlocker(cmd = "PUMP_ON") {
+  controlBlocker(cmd = "PUMP_ON", autoStrategy) {
     if (!COMMANDS.includes(cmd)) return "BAD_CMD";
     if (this.status !== "Connected") return "NOT_CONNECTED";
     const st = this.telemetry(APP.status).value;
@@ -230,18 +236,23 @@ export class LiveAdapter {
     if (!st.online) return "DEVICE_OFFLINE";
     const t = this.telemetry(APP.telemetry).value;
     if (!t) return "NO_TELEMETRY";
-    if (t.mode !== "MANUAL") return "AUTO_MODE";
+    if (cmd === "SET_STRATEGY") {
+      if (t.mode !== "AUTO") return "MANUAL_MODE";
+      if (!STRATEGIES.includes(t.autoStrategy)) return "UNSUPPORTED_STRATEGY";
+      if (!STRATEGIES.includes(autoStrategy)) return "BAD_STRATEGY";
+    } else if (t.mode !== "MANUAL") return "AUTO_MODE";
     if (this.commands.some(c => ["PENDING", "SENT"].includes(this.commandStatus(c)))) return "BUSY";
     return null;
   }
-  sendControl(cmd) {
-    const blocker = this.controlBlocker(cmd);
+  sendControl(cmd, autoStrategy) {
+    const blocker = this.controlBlocker(cmd, autoStrategy);
     if (blocker) throw new Error(blocker);
     const at = this.now();
     const reqId = `web-${at.toString(36)}-${++this.requestCount}`;
-    const payload = JSON.stringify({ reqId, cmd });
+    const fields = cmd === "SET_STRATEGY" ? { autoStrategy } : {};
+    const payload = JSON.stringify({ reqId, cmd, ...fields });
     this.client.publish(APP.controlRequest, payload, { qos: 1, retain: false });
-    this.commands.unshift({ reqId, cmd, status: "PENDING", reason: null, at, updatedAt: at });
+    this.commands.unshift({ reqId, cmd, ...fields, status: "PENDING", reason: null, at, updatedAt: at });
     this.commands.length = Math.min(20, this.commands.length);
     this.log(APP.controlRequest, payload);
     return reqId;

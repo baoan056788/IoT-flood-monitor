@@ -13,6 +13,15 @@ export const CHECKPOINTS = [
   ],
   ["off", "Pump Deactivation · ≤40% → OFF", "pump", (s) => s.stage === 4],
 ];
+const DRAIN_CHECKPOINTS = [
+  ["rain", "Mưa bắt đầu", "rain", s => s.rainEnabled],
+  ["pump", "Có nước · AUTO DRAIN bật bơm", "pump", s => s.pumpState && s.pumpOutflow > 0],
+  ["warning", "Cảnh báo nước cao dù bơm đang chạy", "sensor", s => s.waterLevel > 40],
+  ["flood", "Ngập ≥70% · nước vào vượt công suất", "basement", s => s.waterLevel >= 70],
+  ["drain", "Tạnh mưa · bơm tiếp tục thoát nước", "drain", s => s.stage === 3 && s.pumpState],
+  ["off", "Khô 0% · bơm tắt", "pump", s => s.stage === 4],
+];
+const BASIC_DRAIN_CHECKPOINTS = DRAIN_CHECKPOINTS.filter(([id]) => id !== "warning" && id !== "flood");
 export class DemoDirector {
   constructor() {
     this.enabled = true;
@@ -32,7 +41,9 @@ export class DemoDirector {
   }
   observe(s) {
     if (!s.scenario) return;
-    const c = CHECKPOINTS[this.index];
+    const checkpoints = s.scenarioName === 'storm' ? DRAIN_CHECKPOINTS
+      : s.scenarioName === 'drain' ? BASIC_DRAIN_CHECKPOINTS : CHECKPOINTS;
+    const c = checkpoints[this.index];
     if (c && c[3](s)) {
       this.checkpoint = {
         id: c[0],
