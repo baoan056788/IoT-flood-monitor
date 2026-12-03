@@ -10,9 +10,12 @@ const root = new URL("../", import.meta.url);
 // các function tự suy ra prefix từ msg.topic, nên đổi prefix chỉ cần sửa một chỗ này.
 export const TOPIC_PREFIX = "iot-flood-monitor/group03";
 
-const common = readFileSync(new URL("functions/_common.js", root), "utf8");
+function readFunction(file) {
+  return readFileSync(new URL(file, root), "utf8").replaceAll("\r\n", "\n");
+}
+const common = readFunction("functions/_common.js");
 export function functionCode(name) {
-  return `${common}\n${readFileSync(new URL(`functions/${name}.js`, root), "utf8")}`;
+  return `${common}\n${readFunction(`functions/${name}.js`)}`;
 }
 
 const nodes = [];

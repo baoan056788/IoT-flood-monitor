@@ -33,9 +33,15 @@ constexpr float ADC_MAX = 4095.0f;
 constexpr const char* WIFI_SSID = "Wokwi-GUEST";
 constexpr const char* WIFI_PASSWORD = "";
 // Broker MQTT công khai: ai cũng đọc được topic, chỉ dùng cho demo.
-constexpr const char* MQTT_SERVER = "broker.hivemq.com";
+#ifndef IOT_MQTT_SERVER
+#define IOT_MQTT_SERVER "broker.hivemq.com"
+#endif
+constexpr const char* MQTT_SERVER = IOT_MQTT_SERVER;
 // Cổng MQTT TCP không TLS.
-constexpr uint16_t MQTT_PORT = 1883;
+#ifndef IOT_MQTT_PORT
+#define IOT_MQTT_PORT 1883
+#endif
+constexpr uint16_t MQTT_PORT = IOT_MQTT_PORT;
 // Gốc topic của nhóm. Topic đầy đủ = TOPIC_PREFIX/DEVICE_ID/<đuôi>.
 // Phải trùng TOPIC_PREFIX trong node-red/tools/build-flows.mjs và web/src/live.js.
 constexpr const char* TOPIC_PREFIX = "iot-flood-monitor/group03";
