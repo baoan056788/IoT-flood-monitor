@@ -213,7 +213,7 @@ test("storm Guided pauses at maximum flood, and reset discards partial peak hold
   assert.equal(director.waiting, false);
 });
 
-test("Full Auto Hysteresis keeps its rain, ESP32, pump and drain shots", () => {
+test("Full Auto Hysteresis shows shutdown then overview", () => {
   const sim = new Simulation();
   const director = new DemoDirector();
   sim.afterTick = state => director.observe(state);

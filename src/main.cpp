@@ -1,7 +1,7 @@
 // Smart Basement Flood Monitor — firmware ESP32, kiến trúc 4 tầng MQTT.
 //
 // Hai FreeRTOS task:
-//   control task  đọc cảm biến, chạy hysteresis AUTO 70/40 hoặc lệnh MANUAL, xuất GPIO26.
+//   control task  đọc cảm biến, chạy hysteresis AUTO theo cấu hình hoặc lệnh MANUAL, xuất GPIO26.
 //                 Không đụng tới mạng nên bơm vẫn hoạt động khi mất Wi-Fi/MQTT/Node-RED.
 //   network task  Wi-Fi, MQTT và 4 tầng topic: authentication, collect, control, keep_alive.
 // Thông số: include/config.h. Contract MQTT: docs/ARCHITECTURE.md.
@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
+#include <Preferences.h>
 #include <WiFi.h>
 
 #include "config.h"
@@ -24,22 +25,29 @@ struct SharedState {
     bool pumpOn;              // trạng thái output GPIO26 hiện tại
     bool manualPumpCommand;   // lệnh bơm cuối cùng nhận qua MQTT, dùng khi MANUAL
     AutoStrategy autoStrategy;
+    HysteresisThresholds thresholds;
 };
 
-SharedState shared = {0, 0.0f, false, false, false, false, AutoStrategy::HYSTERESIS};
+SharedState shared = {0, 0.0f, false, false, false, false, AutoStrategy::HYSTERESIS, DEFAULT_THRESHOLDS};
 
-enum class CommandType { PUMP_ON, PUMP_OFF, SET_STRATEGY };
+Preferences thresholdPreferences;
+bool thresholdStorageReady = false;
+constexpr char THRESHOLDS_KEY[] = "thresholds";
+
+enum class CommandType { PUMP_ON, PUMP_OFF, SET_STRATEGY, SET_THRESHOLDS };
 
 struct PumpCommand {
     char id[64];
     CommandType type;
     AutoStrategy strategy;
+    HysteresisThresholds thresholds;
 };
 
 struct PumpAck {
     char id[64];
     bool pump;
     AutoStrategy strategy;
+    HysteresisThresholds thresholds;
     const char* rejection;
 };
 
@@ -58,9 +66,23 @@ SharedState readShared() {
 }
 
 const char* waterStatus(float waterPercent) {
-    if (waterPercent >= HIGH_THRESHOLD) return "FLOOD";
-    if (waterPercent <= LOW_THRESHOLD) return "SAFE";
+    if (waterPercent >= FLOOD_THRESHOLD) return "FLOOD";
+    if (waterPercent <= SAFE_THRESHOLD) return "SAFE";
     return "WARNING";
+}
+
+// Một giá trị NVS chứa cả hai ngưỡng, tránh lưu nửa cấu hình.
+bool persistThresholds(HysteresisThresholds current, HysteresisThresholds requested) {
+    if (current.pumpOnThreshold == requested.pumpOnThreshold &&
+        current.pumpOffThreshold == requested.pumpOffThreshold) return true;
+    const uint16_t packed = (requested.pumpOnThreshold << 8) | requested.pumpOffThreshold;
+    return thresholdStorageReady && thresholdPreferences.putUShort(THRESHOLDS_KEY, packed) == sizeof(packed);
+}
+
+void addThresholds(JsonDocument& doc, HysteresisThresholds thresholds) {
+    JsonObject pair = doc["thresholds"].to<JsonObject>();
+    pair["pumpOnThreshold"] = thresholds.pumpOnThreshold;
+    pair["pumpOffThreshold"] = thresholds.pumpOffThreshold;
 }
 
 // ===================== Control task =====================
@@ -84,6 +106,12 @@ void controlTask(void*) {
             if (command.type == CommandType::SET_STRATEGY) {
                 if (manual) rejection = "MANUAL_MODE";
                 else next.autoStrategy = command.strategy;
+            } else if (command.type == CommandType::SET_THRESHOLDS) {
+                if (manual) rejection = "MANUAL_MODE";
+                else if (next.autoStrategy != AutoStrategy::HYSTERESIS) rejection = "NOT_HYSTERESIS";
+                else if (!validThresholds(command.thresholds)) rejection = "BAD_THRESHOLDS";
+                else if (!persistThresholds(next.thresholds, command.thresholds)) rejection = "STORAGE_FAILED";
+                else next.thresholds = command.thresholds;
             } else {
                 if (!manual) rejection = "AUTO_MODE";
                 else next.manualPumpCommand = command.type == CommandType::PUMP_ON;
@@ -95,7 +123,7 @@ void controlTask(void*) {
         next.waterPercent = water;
         next.raining = raining;
         next.manualMode = manual;
-        next.pumpOn = pumpOutput(raw, water, previous, manual, next.manualPumpCommand, next.autoStrategy);
+        next.pumpOn = pumpOutput(raw, water, previous, manual, next.manualPumpCommand, next.autoStrategy, next.thresholds);
         digitalWrite(PUMP_PIN, next.pumpOn ? HIGH : LOW);
 
         portENTER_CRITICAL(&sharedMux);
@@ -104,6 +132,7 @@ void controlTask(void*) {
             strlcpy(completedCommand.id, command.id, sizeof(completedCommand.id));
             completedCommand.pump = next.pumpOn;
             completedCommand.strategy = next.autoStrategy;
+            completedCommand.thresholds = next.thresholds;
             completedCommand.rejection = rejection;
             commandPending = false;
             ackPending = true;
@@ -113,7 +142,7 @@ void controlTask(void*) {
         if (next.pumpOn != previous) {
             const char* reason = manual ? "MANUAL command" : next.autoStrategy == AutoStrategy::DRAIN
                 ? (next.pumpOn ? "ADC wet" : "ADC dry")
-                : (next.pumpOn ? ">=70%" : "<=40%");
+                : "Hysteresis";
             Serial.printf("Pump %s: %s (ADC %d)\n", next.pumpOn ? "ON" : "OFF", reason, raw);
         }
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
@@ -216,6 +245,7 @@ void sendCollect() {
     doc["pump"] = s.pumpOn;
     doc["mode"] = s.manualMode ? "MANUAL" : "AUTO";
     doc["autoStrategy"] = strategyName(s.autoStrategy);
+    addThresholds(doc, s.thresholds);
     doc["rssi"] = WiFi.RSSI();
     doc["uptime"] = millis() / 1000;
     if (!publishJson(topicCollect, doc)) Serial.println("MQTT TX collect FAILED");
@@ -261,6 +291,7 @@ void sendControlAck(const PumpAck& result) {
     ack["applied"] = result.rejection == nullptr;
     ack["pump"] = result.pump;
     ack["autoStrategy"] = strategyName(result.strategy);
+    addThresholds(ack, result.thresholds);
     if (result.rejection) ack["reason"] = result.rejection;
     publishJson(topicControlAck, ack);
     Serial.printf("MQTT control ACK: %s\n", result.rejection ? result.rejection : "APPLIED");
@@ -296,6 +327,15 @@ void handleControl(const JsonDocument& doc) {
         const char* strategy = doc["autoStrategy"] | "";
         if (strcmp(strategy, "DRAIN") == 0) command.strategy = AutoStrategy::DRAIN;
         else if (strcmp(strategy, "HYSTERESIS") != 0) rejection = "BAD_STRATEGY";
+    } else if (strcmp(cmd, "SET_THRESHOLDS") == 0) {
+        command.type = CommandType::SET_THRESHOLDS;
+        const JsonVariantConst pair = doc["thresholds"];
+        if (!pair["pumpOnThreshold"].is<int>() || !pair["pumpOffThreshold"].is<int>()) {
+            rejection = "BAD_THRESHOLDS";
+        } else {
+            command.thresholds = { pair["pumpOnThreshold"].as<int>(), pair["pumpOffThreshold"].as<int>() };
+            if (!validThresholds(command.thresholds)) rejection = "BAD_THRESHOLDS";
+        }
     } else if (strcmp(cmd, "PUMP_ON") == 0) {
         command.type = CommandType::PUMP_ON;
     } else if (strcmp(cmd, "PUMP_OFF") == 0) {
@@ -326,6 +366,7 @@ void handleControl(const JsonDocument& doc) {
         strlcpy(result.id, id, sizeof(result.id));
         result.pump = current.pumpOn;
         result.strategy = current.autoStrategy;
+        result.thresholds = current.thresholds;
         result.rejection = rejection ? rejection : "BUSY";
         sendControlAck(result);
     }
@@ -429,6 +470,12 @@ void setup() {
     Serial.printf("Device ID: %s, CPU %lu MHz\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
     Serial.println("================================");
 
+    thresholdStorageReady = thresholdPreferences.begin("pump-control", false);
+    if (thresholdStorageReady) {
+        const uint16_t packed = thresholdPreferences.getUShort(THRESHOLDS_KEY, 0);
+        const HysteresisThresholds stored = { packed >> 8, packed & 0xff };
+        if (validThresholds(stored)) shared.thresholds = stored;
+    }
     buildTopics();
     // Control task chạy trước mạng: bơm hoạt động ngay cả khi Wi-Fi chưa kết nối.
     xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);

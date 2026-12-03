@@ -71,7 +71,8 @@ test("full scenario completes with ON then OFF and replay", () => {
   s.start();
   s.advance(100);
   assert.equal(s.simulationStatus, "completed");
-  assert.ok(s.waterLevel <= 40);
+  assert.equal(s.waterLevel, 40);
+  assert.equal(s.rainPercent, 0);
   assert.equal(s.ledState, false);
   assert.ok(
     s.events.some((e) => e.topic === "pump/state" && e.payload === "ON"),

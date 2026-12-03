@@ -58,19 +58,23 @@ export function createWaterInstrumentation(scene, host) {
   }
   for (const [p, text, color] of [
     [0, "0%", "#398f88"],
-    [40, "40% · OFF", "#a37729"],
-    [70, "70% · ON", "#b64f3e"],
     [100, "100%", "#b64f3e"],
   ]) {
     const mesh = label(text, color);
     mesh.position.set(gaugeX - 0.58, 0, gaugeZ + 0.07);
     gaugeMarks.push({ percent: p, mesh });
   }
+  const pumpTicks = [
+    box(0.27, 0.022, 0.026, gaugeX + 0.18, 0, gaugeZ + 0.06, "#f2ea1e"),
+    box(0.27, 0.022, 0.026, gaugeX - 0.18, 0, gaugeZ + 0.06, "#0c1b48"),
+  ];
   const marker = box(0.3, 0.045, 0.06, gaugeX, 0.04, gaugeZ + 0.1, "#269c94");
   const readout = document.createElement("div");
   readout.className = "sensor-readout";
   host.append(readout);
-  const overlay=document.createElement("div");overlay.className="gauge-overlay";overlay.innerHTML=`<b>SIMULATED · Water Sensor</b><div class="gauge-track"><span style="top:0">100%</span><span style="top:30%">70% · ON</span><span style="top:60%">40% · OFF</span><span style="top:100%">0%</span><i></i></div><small></small>`;host.append(overlay);
+  const overlay=document.createElement("div");overlay.className="gauge-overlay";overlay.innerHTML=`<b>SIMULATED · Water Sensor</b><div class="gauge-track"><span style="top:0">100%</span><span style="top:30%">70% · Ngập</span><span style="top:60%">40% · An toàn</span><em data-pump="on"></em><em data-pump="off"></em><span style="top:100%">0%</span><i></i></div><small></small><div class="gauge-pump-label"></div>`;host.append(overlay);
+  const pumpMarks = [...overlay.querySelectorAll("[data-pump]")];
+  const pumpLabel = overlay.querySelector(".gauge-pump-label");
   const note = document.createElement("div");
   note.className = "gauge-note";
   host.append(note);
@@ -117,6 +121,19 @@ export function createWaterInstrumentation(scene, host) {
         previousSource = s.source;
         prev = null;
       }
+      const pair = s.controlMode === "AUTO" && s.autoStrategy === "HYSTERESIS" ? s.thresholds : null;
+      const marks = [pair?.pumpOnThreshold, pair?.pumpOffThreshold];
+      marks.forEach((percent, index) => {
+        const tick = pumpTicks[index];
+        tick.visible = explain && percent != null;
+        pumpMarks[index].hidden = percent == null;
+        if (percent != null) {
+          tick.position.y = waterSurfaceHeight(percent, s.source);
+          pumpMarks[index].style.top = (100 - percent) + "%";
+        }
+      });
+      const pumpText = pair ? "Bơm · Bật " + pair.pumpOnThreshold + "% / Tắt " + pair.pumpOffThreshold + "%" : "";
+      if (pumpLabel.textContent !== pumpText) pumpLabel.textContent = pumpText;
       const h = waterSurfaceHeight(level, s.source);
       note.textContent = s.source === "DEMO"
         ? `DEMO · ${level <= 0 ? "Khô" : h <= WATER.floor ? "Nước trong hố thu" : "Trên sàn " + metres.format(h - WATER.floor) + " m"} · 100% = ${metres.format(waterSurfaceHeight(100, "DEMO") - WATER.floor)} m trên sàn`

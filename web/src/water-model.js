@@ -1,3 +1,5 @@
+import { DEFAULT_THRESHOLDS, hysteresisRule } from "./hysteresis.js";
+
 // Legacy sensor proxy used in LIVE and for the existing controller reference volume.
 export const WATER = Object.freeze({
   floor: 0.04,
@@ -83,9 +85,10 @@ export function decisionText(s) {
   if (s.controlMode === "MANUAL")
     return `MANUAL COMMAND → PUMP ${s.pumpState ? "ON" : "OFF"} (AUTO không ghi đè)`;
   if (s.autoStrategy === "DRAIN") return s.waterLevel > 0 ? "AUTO DRAIN · Có nước → bơm" : "AUTO DRAIN · Khô → tắt";
-  if (s.waterLevel >= 70) return "ESP32 DECISION · Water ≥70% → PUMP ON";
-  if (s.waterLevel <= 40) return "ESP32 DECISION · Water ≤40% → PUMP OFF";
-  return `ESP32 DECISION · 40% < Water <70% → KEEP PREVIOUS STATE (${s.pumpState ? "ON" : "OFF"})`;
+  const pair = s.thresholds ?? DEFAULT_THRESHOLDS;
+  const rule = hysteresisRule(s.waterLevel, pair);
+  return "ESP32 DECISION · " + rule + (s.waterLevel > pair.pumpOffThreshold && s.waterLevel < pair.pumpOnThreshold
+    ? " / KEEP PREVIOUS STATE (" + (s.pumpState ? "ON" : "OFF") + ")" : "");
 }
 export function sensorText(s) {
   return `${s.source === "DEMO" ? "SIMULATED" : "LIVE"} · GPIO34 · Water ${s.waterLevel == null ? "—" : clampLevel(s.waterLevel).toFixed(1) + "%"} · Raw ADC: không có telemetry · Ngưỡng cảnh báo 40% / 70% · Pump ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"}`;

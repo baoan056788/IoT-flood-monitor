@@ -16,6 +16,9 @@ const DEVICE_ID = env.get("DEVICE_ID");
 
 const now = Date.now();
 const isStrategy = strategy => strategy === "HYSTERESIS" || strategy === "DRAIN";
+const validThresholds = pair => Boolean(pair && Number.isInteger(pair.pumpOffThreshold)
+  && Number.isInteger(pair.pumpOnThreshold) && pair.pumpOffThreshold >= 0
+  && pair.pumpOffThreshold < pair.pumpOnThreshold && pair.pumpOnThreshold <= 100);
 const iso = (t) => (t == null ? null : new Date(t).toISOString());
 
 // Trạng thái tất cả thiết bị nằm trong global context (bộ nhớ RAM của Node-RED,
@@ -42,7 +45,7 @@ function deviceOf(all, id, base) {
   if (!all[id]) {
     all[id] = {
       id, base, auth: "NONE", key: null, online: false, lastSeen: null, since: now,
-      mode: null, autoStrategy: null, fw: null, rejected: 0, pending: {}, lastExpiredNotice: 0,
+      mode: null, autoStrategy: null, thresholds: null, fw: null, rejected: 0, pending: {}, lastExpiredNotice: 0,
     };
   }
   if (base) all[id].base = base;

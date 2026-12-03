@@ -1,17 +1,22 @@
 // Consumes the existing engine after every fixed tick. No second simulation clock.
+const riseAt = (s, fraction) => {
+  const start = Math.min(10, s.thresholds.pumpOffThreshold);
+  return start + (s.thresholds.pumpOnThreshold - start) * fraction;
+};
 export const CHECKPOINTS = [
   ["rain", "Rain Detection", "rain", (s) => s.rainEnabled],
-  ["rising", "Water Level Rising", "sensor", (s) => s.waterLevel >= 25],
-  ["sensor", "Sensor Data", "sensor", (s) => s.waterLevel >= 50],
-  ["decision", "ESP32 Decision · ≥70% → ON", "esp", (s) => s.pumpState],
+  ["rising", "Water Level Rising", "sensor", (s) => s.waterLevel >= riseAt(s, 0.25)],
+  ["sensor", "Sensor Data", "sensor", (s) => s.waterLevel >= riseAt(s, 2 / 3)],
+  ["decision", s => "ESP32 Decision · ≥" + s.thresholds.pumpOnThreshold + "% → ON", "esp", (s) => s.pumpState],
   ["pump", "Pump Activation", "pump", (s) => s.pumpState && s.pumpOutflow > 0],
   [
     "drain",
     "Water Drainage · hysteresis giữ ON",
     "drain",
-    (s) => s.pumpState && s.waterLevel <= 60,
+    (s) => s.stage === 3 && s.pumpState && s.waterLevel <= s.thresholds.pumpOffThreshold +
+      (s.thresholds.pumpOnThreshold - s.thresholds.pumpOffThreshold) * 2 / 3,
   ],
-  ["off", "Pump Deactivation · ≤40% → OFF", "pump", (s) => s.stage === 4],
+  ["off", s => "Hysteresis tắt bơm · Nước ≤" + s.thresholds.pumpOffThreshold + "%", "pump", (s) => s.stage === 4],
 ];
 const DRAIN_CHECKPOINTS = [
   ["rain", "Mưa bắt đầu", "rain", s => s.rainEnabled],
@@ -92,7 +97,7 @@ export class DemoDirector {
     if (c && c[3](s)) {
       this.checkpoint = {
         id: c[0],
-        title: c[1],
+        title: typeof c[1] === "function" ? c[1](s) : c[1],
         camera: c[2],
         level: s.waterLevel,
         time: s.simulationTime,

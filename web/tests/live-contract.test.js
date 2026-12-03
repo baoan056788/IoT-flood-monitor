@@ -211,3 +211,44 @@ test('strategy request waits for ACK and only displays strategy from fresh telem
   assert.equal(h.live.snapshot().autoStrategy,'DRAIN');
   assert.equal(h.live.snapshot().waterLevel,20);
 });
+
+test("threshold update requires matching reqId, cmdId and applied pair; reconnect resyncs", () => {
+  const h = harness();
+  const client = h.connect();
+  const initial = { pumpOnThreshold: 70, pumpOffThreshold: 40 };
+  const next = { pumpOnThreshold: 50, pumpOffThreshold: 20 };
+  const reading = thresholds => ({ mode: "AUTO", autoStrategy: "HYSTERESIS", thresholds });
+  const send = payload => h.send(client, APP.controlResult, JSON.stringify(payload));
+  h.ready(client, reading(initial));
+  assert.deepEqual(h.live.snapshot().thresholds, initial);
+  assert.throws(() => h.live.sendControl("SET_THRESHOLDS", { ...next, pumpOffThreshold: 50 }), /BAD_THRESHOLDS/);
+  const reqId = h.live.sendControl("SET_THRESHOLDS", next);
+  assert.deepEqual(client.published.at(-1).payload, { reqId, cmd: "SET_THRESHOLDS", thresholds: next });
+  send({ reqId, cmdId: "c1", status: "SENT" });
+  h.ready(client, reading(next));
+  send({ reqId, cmdId: "wrong", status: "APPLIED", thresholds: next });
+  send({ reqId, cmdId: "c1", status: "APPLIED", thresholds: initial });
+  assert.equal(h.live.thresholdRequest.status, "SENT");
+  assert.deepEqual(h.live.snapshot().thresholds, initial);
+  send({ reqId, cmdId: "c1", status: "APPLIED", thresholds: next });
+  assert.equal(h.live.thresholdRequest.status, "APPLIED");
+  assert.deepEqual(h.live.snapshot().thresholds, next);
+
+  const request = h.live.sendControl("SET_THRESHOLDS", initial);
+  send({ reqId: request, cmdId: "c2", status: "SENT" });
+  send({ reqId: request, cmdId: "c2", status: "TIMEOUT" });
+  h.ready(client, reading(initial));
+  send({ reqId: request, cmdId: "c2", status: "APPLIED", thresholds: initial });
+  assert.equal(h.live.thresholdRequest.status, "TIMEOUT");
+  assert.deepEqual(h.live.snapshot().thresholds, next);
+  client.emit("offline");
+  assert.deepEqual(h.live.snapshot().thresholds, next);
+
+  const recovered = h.connect();
+  h.ready(recovered, reading(initial));
+  assert.deepEqual(h.live.snapshot().thresholds, initial);
+  h.ready(recovered, { ...reading(initial), mode: "MANUAL" });
+  assert.equal(h.live.controlBlocker("SET_THRESHOLDS", next), "MANUAL_MODE");
+  h.ready(recovered, { ...reading(initial), autoStrategy: "DRAIN" });
+  assert.equal(h.live.controlBlocker("SET_THRESHOLDS", next), "NOT_HYSTERESIS");
+});

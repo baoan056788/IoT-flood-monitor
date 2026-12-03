@@ -1,10 +1,12 @@
 import { RESIDUAL, levelToVolume, volumeToLevel, actualOutflow, clampLevel } from "./water-model.js";
 
+import { DEFAULT_THRESHOLDS, validThresholds } from "./hysteresis.js";
+
 export { CAPACITY } from "./water-model.js";
 export const DT = 0.05;
 export const FLOW = Object.freeze({ maxRainInflow: 8, pumpCapacity: 4 });
 export const SCENARIOS = Object.freeze({
-  hysteresis: { start: 10, strategy: "HYSTERESIS", rain: 80, stopRainAt: 70, finish: 40 },
+  hysteresis: { start: 10, strategy: "HYSTERESIS", rain: 80 },
   drain: { start: 0, strategy: "DRAIN", rain: 75, stopRainAt: 10, finish: 0 },
   storm: { start: 0, strategy: "DRAIN", rain: 100, stopRainAt: 100, holdAtPeak: 3, finish: 0 },
 });
@@ -12,23 +14,25 @@ const intakeLevel = volumeToLevel(RESIDUAL);
 const precision = 1e10;
 const roundLevel = level => Math.round(clampLevel(level) * precision) / precision;
 
-export function controller(level, previous, mode, command, strategy = "HYSTERESIS") {
+export function controller(level, previous, mode, command, strategy = "HYSTERESIS", thresholds = DEFAULT_THRESHOLDS) {
   if (mode === "MANUAL") return command;
   if (strategy === "DRAIN") return level > 0;
-  if (level >= 70) return true;
-  if (level <= 40) return false;
+  if (level >= thresholds.pumpOnThreshold) return true;
+  if (level <= thresholds.pumpOffThreshold) return false;
   return previous;
 }
 
 export class Simulation {
-  constructor() {
+  constructor(thresholds = DEFAULT_THRESHOLDS) {
+    if (!validThresholds(thresholds)) throw new RangeError("BAD_THRESHOLDS");
+    this.thresholds = { ...thresholds };
     this.reset();
   }
   reset(scenarioName = "hysteresis") {
     const scenario = SCENARIOS[scenarioName] ?? SCENARIOS.hysteresis;
     Object.assign(this, {
       scenarioName: Object.hasOwn(SCENARIOS, scenarioName) ? scenarioName : "hysteresis",
-      level: scenario.start,
+      level: scenario.strategy === "HYSTERESIS" ? Math.min(scenario.start, this.thresholds.pumpOffThreshold) : scenario.start,
       rainEnabled: false,
       rainIntensity: scenario.rain / 100,
       inflowRate: 0,
@@ -53,6 +57,14 @@ export class Simulation {
     });
     this.record("system/status", "READY");
     this.sample();
+  }
+  setThresholds(pair) {
+    if (!validThresholds(pair)) return false;
+    const { pumpOnThreshold, pumpOffThreshold } = pair;
+    this.thresholds = { pumpOnThreshold, pumpOffThreshold };
+    this.control();
+    this.updateFlows();
+    return true;
   }
   get waterLevel() {
     return this.level;
@@ -89,7 +101,7 @@ export class Simulation {
   }
   control() {
     const previous = this.pumpState;
-    this.pumpState = controller(this.level, previous, this.controlMode, this.manualCommand, this.autoStrategy);
+    this.pumpState = controller(this.level, previous, this.controlMode, this.manualCommand, this.autoStrategy, this.thresholds);
     this.ledState = this.pumpState;
     if (previous !== this.pumpState)
       this.record("pump/state", this.pumpState ? "ON" : "OFF");
@@ -97,7 +109,7 @@ export class Simulation {
   updateFlows() {
     this.inflowRate = FLOW.maxRainInflow * this.rainPercent / 100;
     const floor = this.controlMode === "AUTO"
-      ? (this.autoStrategy === "DRAIN" ? 0 : 40)
+      ? (this.autoStrategy === "DRAIN" ? 0 : this.thresholds.pumpOffThreshold)
       : intakeLevel;
     this.pumpOutflow = actualOutflow(this.pumpState, this.level, this.inflowRate, DT, FLOW.pumpCapacity, floor);
     this.overflowRate = this.excessWater() / DT;
@@ -135,7 +147,7 @@ export class Simulation {
       this.stage = 2;
       this.record("sensor/rain", String(this.rainPercent));
     }
-    if (this.scenario && this.stage === 2 && this.level >= scenario.stopRainAt) {
+    if (this.scenario && this.stage === 2 && this.level >= (scenario.stopRainAt ?? this.thresholds.pumpOnThreshold)) {
       this.peakReachedAt ??= this.simulationTime;
       if (this.simulationTime - this.peakReachedAt + 1e-9 >= (scenario.holdAtPeak ?? 0)) {
         this.stage = 3;
@@ -154,7 +166,8 @@ export class Simulation {
     this.control();
     if (!this.pumpState) this.pumpOutflow = 0;
 
-    if (this.scenario && this.stage === 3 && this.level <= scenario.finish && !this.pumpState) {
+    const finish = scenario.finish ?? this.thresholds.pumpOffThreshold;
+    if (this.scenario && this.stage === 3 && !this.rainEnabled && this.level <= finish && !this.pumpState) {
       this.stage = 4;
       this.simulationStatus = "completed";
       this.sample();

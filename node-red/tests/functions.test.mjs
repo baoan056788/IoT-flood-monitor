@@ -248,3 +248,35 @@ test("Telegram internal wire only receives validated fresh authenticated LIVE co
   rt.advance(30001);
   assert.equal(rt.outputs('collect',message)[1],null);
 });
+
+test("thresholds are validated as a pair and published only after matching authenticated ACK", () => {
+  const rt = runtime();
+  const key = online(rt);
+  const initial = { pumpOnThreshold: 70, pumpOffThreshold: 40 };
+  const next = { pumpOnThreshold: 30, pumpOffThreshold: 10 };
+  const collect = (extra) => rt.send("collect", "collect", reading(key, extra));
+  const request = (thresholds) => rt.send("app/control/request", "control-request", {
+    reqId: "threshold", cmd: "SET_THRESHOLDS", thresholds,
+  });
+  assert.equal(request(next)[0].payload.reason, "MANUAL_MODE");
+  collect({ mode: "AUTO", autoStrategy: "HYSTERESIS" });
+  assert.equal(request(next)[0].payload.reason, "UNSUPPORTED_THRESHOLDS");
+  assert.equal(collect({ mode: "AUTO", autoStrategy: "HYSTERESIS", thresholds: { ...initial, pumpOffThreshold: -1 } }).length, 0);
+  const t = collect({ mode: "AUTO", autoStrategy: "HYSTERESIS", thresholds: initial })[0].payload;
+  assert.deepEqual(t.thresholds, initial);
+  assert.equal(t.key, undefined);
+  for (const [pumpOnThreshold, pumpOffThreshold] of [[30, 30], [10, 30], [101, 0], [40, -1]]) {
+    assert.equal(request({ pumpOnThreshold, pumpOffThreshold })[0].payload.reason, "BAD_THRESHOLDS");
+  }
+  const messages = request(next);
+  const { cmdId } = find(messages, "/control").payload;
+  const ack = { id: "esp32-01", key, cmdId, applied: true, autoStrategy: "HYSTERESIS", thresholds: next };
+  assert.deepEqual(find(messages, "/control").payload, { key, cmdId, cmd: "SET_THRESHOLDS", thresholds: next });
+  assert.equal(find(messages, "/app/control/result").payload.status, "SENT");
+  assert.equal(rt.send("control/ack", "control-ack", { ...ack, key: "wrong-key" }).length, 0);
+  assert.equal(rt.send("control/ack", "control-ack", { ...ack, thresholds: initial }).length, 0);
+  assert.deepEqual(rt.send("control/ack", "control-ack", ack)[0].payload, {
+    reqId: "threshold", cmdId, status: "APPLIED", thresholds: next,
+  });
+  assert.equal(rt.send("control/ack", "control-ack", ack).length, 0);
+});

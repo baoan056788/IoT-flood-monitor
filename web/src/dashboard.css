@@ -185,8 +185,24 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
 #chart text { font-size: 13px; fill: var(--muted); }
 #chart line { stroke: var(--border); }
 #chart .chart-threshold { stroke-width: 1.4; stroke-dasharray: 6 4; }
-#chart .chart-threshold-40 { stroke: var(--navy); }
-#chart .chart-threshold-70 { stroke: #a59a00; }
+#chart .chart-threshold-off { stroke: var(--navy); }
+#chart .chart-threshold-on { stroke: #837900; }
+#chart .chart-alert { stroke: #64748b; stroke-opacity: .7; stroke-dasharray: 2 4; }
+#chart-alerts { color: var(--muted, #475569); }
+.hysteresis-settings { margin-block: 8px 12px; padding: 8px 10px; border: 1px solid #dbe6f2; border-radius: 8px; }
+.hysteresis-settings > summary { color: var(--navy); font-weight: 650; cursor: pointer; }
+.hysteresis-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.hysteresis-settings label { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-block: 7px; }
+.hysteresis-settings input { grid-column: 1 / -1; width: 100%; accent-color: var(--sky); }
+.hysteresis-settings output { font-weight: 650; color: var(--navy); font-variant-numeric: tabular-nums; }
+.hysteresis-settings p { margin-block: 7px; font-size: .84rem; }
+.hysteresis-settings p:empty { display: none; }
+.threshold-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.threshold-actions button { flex: 1 0 auto; }
+.gauge-track [data-pump] { position: absolute; width: 12px; height: 3px; transform: translateY(-50%); }
+.gauge-track [data-pump="on"] { left: -7px; background: var(--lemon); border: 1px solid #837900; }
+.gauge-track [data-pump="off"] { right: -7px; background: var(--navy); }
+.gauge-pump-label { color: var(--navy); margin-top: 4px; }
 #chart .chart-series { stroke: var(--sky); }
 #chart .chart-point { fill: var(--sky); stroke: #fff; }
 .chart-legend { font-size: 12px; }

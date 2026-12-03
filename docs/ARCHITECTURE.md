@@ -86,6 +86,8 @@ ESP32 gửi khi vừa kết nối MQTT, và gửi lại mỗi `AUTH_RETRY_MS` (5
 | `rssi` | số nguyên (dBm) | Cường độ Wi-Fi, ví dụ −55. Càng gần 0 càng mạnh; dưới −80 là yếu. |
 | `uptime` | số nguyên (giây) | Thời gian từ lúc ESP32 khởi động. Giảm đột ngột = thiết bị vừa reboot. |
 
+Firmware hỗ trợ cấu hình Hysteresis gửi thêm cặp `thresholds` trong collect. Node-RED chuyển cặp đã kiểm tra sang `app/telemetry`. Firmware cũ vẫn gửi telemetry hợp lệ và không nhận yêu cầu đổi ngưỡng.
+
 ### 3.3 Control — `control`, `control/ack`
 
 **(3a/3b) `…/{id}/control`** · Node-RED → ESP32 · QoS 1
@@ -94,7 +96,8 @@ ESP32 gửi khi vừa kết nối MQTT, và gửi lại mỗi `AUTH_RETRY_MS` (5
 |---|---|---|
 | `key` | string | Session key hiện tại của thiết bị. ESP32 bỏ qua lệnh có key sai, nên người ngoài không thể bật/tắt bơm chỉ bằng cách publish vào topic (trừ khi đã đọc được key trên broker công khai). |
 | `cmdId` | string | Mã lệnh duy nhất do Node-RED tạo. ESP32 trả lại trong ack để ghép lệnh với kết quả. |
-| `cmd` | `"PUMP_ON"` \| `"PUMP_OFF"` | Lệnh bật/tắt bơm. Chỉ có tác dụng khi GPIO25 đang ở MANUAL. |
+| `cmd` | string | `PUMP_ON` / `PUMP_OFF` khi GPIO25 ở MANUAL. `SET_STRATEGY` khi ở AUTO. `SET_THRESHOLDS` khi ở AUTO Hysteresis. |
+| `thresholds` | object | Bắt buộc với `SET_THRESHOLDS`. Gồm `pumpOnThreshold` và `pumpOffThreshold`, bước 1%, với `0 <= pumpOffThreshold < pumpOnThreshold <= 100`. |
 
 **(3c/3d) `…/{id}/control/ack`** · ESP32 → Node-RED · QoS 0 (giới hạn PubSubClient; mất ack thì Node-RED báo TIMEOUT)
 
@@ -105,7 +108,9 @@ ESP32 gửi khi vừa kết nối MQTT, và gửi lại mỗi `AUTH_RETRY_MS` (5
 | `cmdId` | string | Lặp lại `cmdId` của lệnh được trả lời. |
 | `applied` | boolean | `true` = lệnh đã được áp dụng. `false` = bị bỏ qua (xem `reason`). |
 | `pump` | boolean | Trạng thái bơm mà thiết bị sẽ giữ sau lệnh này. |
-| `reason` | string (khi `applied=false`) | `AUTO_MODE`: thiết bị đang AUTO, hysteresis 70/40 quyết định bơm. `BAD_CMD`: lệnh không hợp lệ. |
+| `reason` | string (khi `applied=false`) | `AUTO_MODE`: thiết bị đang AUTO, chiến lược AUTO quyết định bơm. `BAD_CMD`: lệnh không hợp lệ. |
+
+Với `SET_THRESHOLDS`, firmware kiểm tra chế độ GPIO25, chiến lược đang áp dụng và hợp lệ của cặp. Firmware chỉ trả `applied: true` sau khi lưu cả cặp vào một key NVS và áp dụng đầu ra bơm. ACK trả cặp `thresholds` đang dùng. Lỗi lưu trả `STORAGE_FAILED` và giữ cặp cũ. Sau khi khởi động, firmware đọc NVS và phát lại cặp đã lưu trong collect.
 
 ### 3.4 Keep_alive — `keepalive`
 
@@ -150,7 +155,8 @@ Không tin nào ở tầng này mang session key.
 | Trường | Công dụng |
 |---|---|
 | `reqId` | Mã yêu cầu do web tạo, để ghép với kết quả. |
-| `cmd` | `"PUMP_ON"` \| `"PUMP_OFF"`. |
+| `cmd` | `PUMP_ON`, `PUMP_OFF`, `SET_STRATEGY` hoặc `SET_THRESHOLDS`. |
+| `thresholds` | Với `SET_THRESHOLDS`, gửi toàn bộ cặp theo mục 3.3. |
 
 **`…/{id}/app/control/result`** · Node-RED → Web · QoS 1
 
@@ -160,6 +166,8 @@ Không tin nào ở tầng này mang session key.
 | `cmdId` | Mã lệnh Node-RED đã gửi xuống thiết bị (khi đã gửi). |
 | `status` | `SENT`: đã gửi lệnh xuống ESP32, chờ ack. `APPLIED`: ESP32 đã áp dụng. `IGNORED`: ESP32 nhận nhưng không áp dụng (vd đang AUTO). `REJECTED`: Node-RED từ chối, không gửi xuống. `TIMEOUT`: quá `CONTROL_ACK_TIMEOUT_MS` (5 s) không có ack. |
 | `reason` | Với REJECTED: `BAD_PAYLOAD`, `BAD_CMD`, `NOT_AUTHENTICATED` (thiết bị chưa auth PASS), `DEVICE_OFFLINE` (keepalive quá hạn), `MODE_UNKNOWN` (chưa nhận collect nào nên chưa biết chế độ), `AUTO_MODE` (thiết bị đang AUTO). Với IGNORED: lý do ESP32 gửi trong ack. |
+
+Kết quả `APPLIED` cho `SET_THRESHOLDS` chứa cặp mà ESP32 đã ACK. Node-RED đối chiếu `cmdId`, key và hai giá trị. Web đối chiếu `reqId`, `cmdId` và cặp trước khi báo lưu thành công. Khi hết hạn hoặc mất MQTT, Web giữ cặp xác nhận cuối và đồng bộ lại từ telemetry sau khi kết nối lại. Ngưỡng cảnh báo ngập 70% và phục hồi an toàn 40% dùng quy tắc riêng.
 
 Web tự đánh dấu `NO_RESPONSE` nếu một yêu cầu không có kết quả nào sau 8 s (Node-RED không chạy).
 

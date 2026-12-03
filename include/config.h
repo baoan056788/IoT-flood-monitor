@@ -19,7 +19,7 @@ constexpr int RAIN_PIN = 27;
 constexpr int MODE_PIN = 25;
 
 // ---------- Điều khiển bơm (AUTO) ----------
-// Quy tắc 70/40 và AUTO_DRAIN ở pump-control.h.
+// Hysteresis cấu hình được và AUTO_DRAIN ở pump-control.h.
 // Giá trị ADC lớn nhất (12 bit), dùng để đổi ADC sang %.
 constexpr float ADC_MAX = 4095.0f;
 

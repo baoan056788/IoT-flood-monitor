@@ -11,22 +11,30 @@ const reject = (reason) => [[result({ reqId, status: "REJECTED", reason })]];
 
 if (!p || !reqId) return reject("BAD_PAYLOAD");
 const isStrategyRequest = p.cmd === "SET_STRATEGY";
-if (!isStrategyRequest && p.cmd !== "PUMP_ON" && p.cmd !== "PUMP_OFF") return reject("BAD_CMD");
+const isThresholdRequest = p.cmd === "SET_THRESHOLDS";
+if (!isStrategyRequest && !isThresholdRequest && p.cmd !== "PUMP_ON" && p.cmd !== "PUMP_OFF") return reject("BAD_CMD");
 if (isStrategyRequest && !isStrategy(p.autoStrategy)) return reject("BAD_STRATEGY");
+if (isThresholdRequest && !validThresholds(p.thresholds)) return reject("BAD_THRESHOLDS");
 if (!dev || dev.auth !== "PASS" || !dev.key) return reject("NOT_AUTHENTICATED");
 if (!dev.online) return reject("DEVICE_OFFLINE");
 if (dev.mode == null) return reject("MODE_UNKNOWN");
-if (isStrategyRequest) {
+if (isThresholdRequest) {
+  if (dev.mode !== "AUTO") return reject("MANUAL_MODE");
+  if (dev.autoStrategy !== "HYSTERESIS") return reject("NOT_HYSTERESIS");
+  if (!validThresholds(dev.thresholds)) return reject("UNSUPPORTED_THRESHOLDS");
+} else if (isStrategyRequest) {
   if (dev.mode !== "AUTO") return reject("MANUAL_MODE");
   if (!isStrategy(dev.autoStrategy)) return reject("UNSUPPORTED_STRATEGY");
 } else if (dev.mode !== "MANUAL") return reject("AUTO_MODE");
 
 const cmdId = crypto.randomUUID();
-const strategy = isStrategyRequest ? { autoStrategy: p.autoStrategy } : {};
-dev.pending[cmdId] = { reqId, at: now, ...strategy };
+const options = isThresholdRequest ? {
+  thresholds: { pumpOnThreshold: p.thresholds.pumpOnThreshold, pumpOffThreshold: p.thresholds.pumpOffThreshold },
+} : isStrategyRequest ? { autoStrategy: p.autoStrategy } : {};
+dev.pending[cmdId] = { reqId, at: now, ...options };
 save(all);
 node.status({ fill: "yellow", shape: "dot", text: `${id} ${p.cmd} SENT` });
 return [[
-  out(`${base}/control`, { key: dev.key, cmdId, cmd: p.cmd, ...strategy }, 1),
+  out(`${base}/control`, { key: dev.key, cmdId, cmd: p.cmd, ...options }, 1),
   result({ reqId, cmdId, status: "SENT" }),
 ]];

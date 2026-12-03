@@ -30,6 +30,7 @@ if (reason) {
 const dev = deviceOf(all, id, base);
 dev.auth = "PASS";
 dev.autoStrategy = null;
+dev.thresholds = null;
 dev.mode = null;
 dev.key = crypto.randomUUID(); // key mới cho mỗi phiên
 dev.notificationSession = crypto.randomUUID(); // internal alert dedup id; never the session key

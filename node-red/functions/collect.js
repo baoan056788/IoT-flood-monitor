@@ -23,6 +23,7 @@ const valid =
   typeof p.pump === "boolean" &&
   (p.mode === "AUTO" || p.mode === "MANUAL") &&
   (p.autoStrategy === undefined || isStrategy(p.autoStrategy)) &&
+  (p.thresholds === undefined || validThresholds(p.thresholds)) &&
   Number.isInteger(p.rssi) &&
   Number.isInteger(p.uptime) && p.uptime >= 0;
 if (!valid) {
@@ -32,6 +33,10 @@ if (!valid) {
   return null;
 }
 
+const thresholds = p.thresholds === undefined ? null : {
+  pumpOnThreshold: p.thresholds.pumpOnThreshold, pumpOffThreshold: p.thresholds.pumpOffThreshold,
+};
+dev.thresholds = thresholds;
 dev.autoStrategy = p.autoStrategy ?? null;
 dev.mode = p.mode; // Control service dùng để chặn lệnh khi đang AUTO
 save(all);
@@ -39,6 +44,7 @@ node.status({ fill: "blue", shape: "dot", text: `${id} ${p.water}% ${p.pump ? "O
 return [[out(`${base}/app/telemetry`, {
   seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
   rssi: p.rssi, uptime: p.uptime, receivedAt: iso(now),
+  ...(thresholds ? { thresholds } : {}),
   ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
 })], dev.online && now - dev.lastSeen < KEEPALIVE_TIMEOUT_MS && dev.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw) ? [{payload:{
   source:"LIVE", deviceId:id, session:dev.notificationSession,

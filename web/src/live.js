@@ -1,4 +1,5 @@
 import mqtt from "mqtt";
+import { sameThresholds, validThresholds } from "./hysteresis.js";
 
 // LIVE nói chuyện với Node-RED qua tầng ứng dụng (docs/ARCHITECTURE.md mục 4).
 // Web không cầm session key của thiết bị nên không đọc/ghi trực tiếp topic thiết bị.
@@ -23,7 +24,7 @@ export const TOPICS = Object.freeze([APP.telemetry, APP.status, APP.controlResul
 export const FRESHNESS_MS = 10000;
 // Yêu cầu điều khiển không có kết quả nào sau mốc này (ms) thì báo NO_RESPONSE (Node-RED không chạy).
 export const CONTROL_RESPONSE_MS = 8000;
-export const COMMANDS = Object.freeze(["PUMP_ON", "PUMP_OFF", "SET_STRATEGY"]);
+export const COMMANDS = Object.freeze(["PUMP_ON", "PUMP_OFF", "SET_STRATEGY", "SET_THRESHOLDS"]);
 export const STRATEGIES = Object.freeze(["HYSTERESIS", "DRAIN"]);
 const RESULT_STATUSES = ["SENT", "APPLIED", "IGNORED", "REJECTED", "TIMEOUT"];
 
@@ -35,6 +36,7 @@ function json(payload) {
     return null;
   }
 }
+const thresholdFields = ({ pumpOnThreshold, pumpOffThreshold }) => ({ pumpOnThreshold, pumpOffThreshold });
 const isIso = (s) => typeof s === "string" && !Number.isNaN(Date.parse(s));
 const isMode = (m) => m === "AUTO" || m === "MANUAL";
 const shortText = (s) => typeof s === "string" && s.length > 0 && s.length <= 64;
@@ -46,11 +48,13 @@ export function parseTelemetry(payload) {
     typeof p.water === "number" && Number.isFinite(p.water) && p.water >= 0 && p.water <= 100 &&
     typeof p.rain === "boolean" && typeof p.pump === "boolean" && isMode(p.mode) &&
     (p.autoStrategy === undefined || STRATEGIES.includes(p.autoStrategy)) &&
+    (p.thresholds === undefined || validThresholds(p.thresholds)) &&
     Number.isInteger(p.rssi) && Number.isInteger(p.uptime) && p.uptime >= 0 && isIso(p.receivedAt);
   if (!ok) return null;
   const { seq, water, rain, pump, mode, rssi, uptime, receivedAt } = p;
   return { seq, water, rain, pump, mode, rssi, uptime, receivedAt,
-    ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}) };
+    ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
+    ...(p.thresholds !== undefined ? { thresholds: thresholdFields(p.thresholds) } : {}) };
 }
 export function parseStatus(payload) {
   const p = json(payload);
@@ -70,7 +74,9 @@ export function parseControlResult(payload) {
   if (p.reason !== undefined && !shortText(p.reason)) return null;
   const { reqId, cmdId, status, reason } = p;
   if (p.autoStrategy !== undefined && !STRATEGIES.includes(p.autoStrategy)) return null;
-  return { reqId, cmdId, status, reason, ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}) };
+  if (p.thresholds !== undefined && !validThresholds(p.thresholds)) return null;
+  return { reqId, cmdId, status, reason, ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
+    ...(p.thresholds !== undefined ? { thresholds: thresholdFields(p.thresholds) } : {}) };
 }
 export function parseMessage(topic, payload) {
   if (topic === APP.telemetry) return parseTelemetry(payload);
@@ -93,6 +99,10 @@ export class LiveAdapter {
     this.rejected = 0;   // số gói web bỏ (sai contract hoặc retained)
     this.session = 0;
     this.requestCount = 0;
+    this.confirmedThresholds = null;
+    this.thresholdsSelected = false;
+    this.thresholdRequest = null;
+    this.thresholdSyncBlocked = false;
   }
   clearTelemetry() {
     this.values = {};
@@ -111,6 +121,11 @@ export class LiveAdapter {
       throw new Error("Cần endpoint WebSocket ws:// hoặc wss://. Port 1883 không dùng được trong browser.");
     }
     this.disconnect();
+    if (this.endpoint !== endpoint.href) {
+      this.confirmedThresholds = null;
+      this.thresholdsSelected = false;
+    }
+    this.endpoint = endpoint.href;
     this.clearTelemetry();
     this.events = [];
     this.commands = [];
@@ -136,12 +151,15 @@ export class LiveAdapter {
       if (!current()) return;
       subscription++;
       this.status = status;
+      this.cancelThresholdRequest();
       // Giữ mốc nhận để hiển thị "lần cuối", không bao giờ hiển thị lại giá trị cũ.
       this.values = {};
     };
     client.on("connect", () => {
       if (!current()) return;
       this.clearTelemetry();
+      this.thresholdRequest = null;
+      this.thresholdSyncBlocked = false;
       this.status = "Subscribing";
       this.error = "";
       const attempt = ++subscription;
@@ -177,6 +195,12 @@ export class LiveAdapter {
       this.values[topic] = parsed;
       this.received[topic] = at;
       if (topic === APP.telemetry) {
+        this.thresholdsSelected = parsed.mode === "AUTO" && parsed.autoStrategy === "HYSTERESIS";
+        const status = this.thresholdRequest && this.commandStatus(this.thresholdRequest);
+        if (status === "NO_RESPONSE") this.thresholdSyncBlocked = true;
+        if (!this.thresholdSyncBlocked && !["PENDING", "SENT"].includes(status)) {
+          this.confirmedThresholds = parsed.thresholds ?? null;
+        }
         this.history.push({ time: at / 1000, level: parsed.water });
         if (this.history.length > 600) this.history.shift();
       }
@@ -186,9 +210,29 @@ export class LiveAdapter {
     const command = this.commands.find(c => c.reqId === result.reqId);
     if (!command) return; // kết quả của tab/web khác
     if (command.cmd === "SET_STRATEGY" && result.status === "APPLIED" && result.autoStrategy !== command.autoStrategy) return;
+    if (command.cmd === "SET_THRESHOLDS") {
+      const status = this.commandStatus(command);
+      if (command !== this.thresholdRequest || !["PENDING", "SENT"].includes(status)) return;
+      if (result.status === "SENT") {
+        if (!result.cmdId || (command.cmdId && command.cmdId !== result.cmdId)) return;
+        command.cmdId = result.cmdId;
+      } else if (result.status !== "REJECTED" && (!command.cmdId || command.cmdId !== result.cmdId)) return;
+      if (result.status === "APPLIED") {
+        if (!sameThresholds(command.thresholds, result.thresholds)) return;
+        this.confirmedThresholds = result.thresholds;
+        this.thresholdSyncBlocked = false;
+      }
+      if (result.status === "TIMEOUT") this.thresholdSyncBlocked = true;
+    }
     command.status = result.status;
     command.reason = result.reason ?? null;
     command.updatedAt = this.now();
+  }
+  cancelThresholdRequest() {
+    const command = this.thresholdRequest;
+    if (command && ["PENDING", "SENT"].includes(this.commandStatus(command))) {
+      command.status = "CONNECTION_LOST";
+    }
   }
   fresh(topic) {
     const age = this.now() - this.received[topic];
@@ -211,6 +255,7 @@ export class LiveAdapter {
       source: "LIVE", simulationStatus: "live",
       controlMode: t?.mode ?? null,
       autoStrategy: t?.autoStrategy ?? null,
+      thresholds: this.confirmedThresholds,
       waterLevel: t?.water ?? null,
       rainEnabled: t?.rain ?? null,
       pumpState: t?.pump ?? null,
@@ -238,7 +283,12 @@ export class LiveAdapter {
     if (!st.online) return "DEVICE_OFFLINE";
     const t = this.telemetry(APP.telemetry).value;
     if (!t) return "NO_TELEMETRY";
-    if (cmd === "SET_STRATEGY") {
+    if (cmd === "SET_THRESHOLDS") {
+      if (t.mode !== "AUTO") return "MANUAL_MODE";
+      if (t.autoStrategy !== "HYSTERESIS") return "NOT_HYSTERESIS";
+      if (!t.thresholds) return "UNSUPPORTED_THRESHOLDS";
+      if (!validThresholds(autoStrategy)) return "BAD_THRESHOLDS";
+    } else if (cmd === "SET_STRATEGY") {
       if (t.mode !== "AUTO") return "MANUAL_MODE";
       if (!STRATEGIES.includes(t.autoStrategy)) return "UNSUPPORTED_STRATEGY";
       if (!STRATEGIES.includes(autoStrategy)) return "BAD_STRATEGY";
@@ -250,16 +300,22 @@ export class LiveAdapter {
     const blocker = this.controlBlocker(cmd, autoStrategy);
     if (blocker) throw new Error(blocker);
     const at = this.now();
-    const reqId = `web-${at.toString(36)}-${++this.requestCount}`;
-    const fields = cmd === "SET_STRATEGY" ? { autoStrategy } : {};
+    if (this.thresholdRequest && this.commandStatus(this.thresholdRequest) === "NO_RESPONSE") {
+      this.thresholdSyncBlocked = true;
+    }
+    const reqId = `web-${at.toString(36)}-${++this.requestCount}-${Math.random().toString(36).slice(2, 10)}`;
+    const fields = cmd === "SET_THRESHOLDS" ? { thresholds: thresholdFields(autoStrategy) }
+      : cmd === "SET_STRATEGY" ? { autoStrategy } : {};
     const payload = JSON.stringify({ reqId, cmd, ...fields });
     this.client.publish(APP.controlRequest, payload, { qos: 1, retain: false });
     this.commands.unshift({ reqId, cmd, ...fields, status: "PENDING", reason: null, at, updatedAt: at });
+    if (cmd === "SET_THRESHOLDS") this.thresholdRequest = this.commands[0];
     this.commands.length = Math.min(20, this.commands.length);
     this.log(APP.controlRequest, payload);
     return reqId;
   }
   disconnect() {
+    this.cancelThresholdRequest();
     this.session++;
     const client = this.client;
     this.client = null;
