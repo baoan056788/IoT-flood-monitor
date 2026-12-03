@@ -29,6 +29,8 @@ if (reason) {
 
 const dev = deviceOf(all, id, base);
 dev.auth = "PASS";
+dev.autoStrategy = null;
+dev.mode = null;
 dev.key = crypto.randomUUID(); // key mới cho mỗi phiên
 dev.fw = typeof p.fw === "string" ? p.fw.slice(0, 32) : null;
 dev.pending = {}; // lệnh của phiên cũ không còn ack được

@@ -12,6 +12,7 @@
 #include <WiFi.h>
 
 #include "config.h"
+#include "pump-control.h"
 
 // ===================== Trạng thái dùng chung giữa hai task =====================
 
@@ -22,9 +23,30 @@ struct SharedState {
     bool manualMode;          // true khi GPIO25 ở LOW (MANUAL)
     bool pumpOn;              // trạng thái output GPIO26 hiện tại
     bool manualPumpCommand;   // lệnh bơm cuối cùng nhận qua MQTT, dùng khi MANUAL
+    AutoStrategy autoStrategy;
 };
 
-SharedState shared = {0, 0.0f, false, false, false, false};
+SharedState shared = {0, 0.0f, false, false, false, false, AutoStrategy::HYSTERESIS};
+
+enum class CommandType { PUMP_ON, PUMP_OFF, SET_STRATEGY };
+
+struct PumpCommand {
+    char id[64];
+    CommandType type;
+    AutoStrategy strategy;
+};
+
+struct PumpAck {
+    char id[64];
+    bool pump;
+    AutoStrategy strategy;
+    const char* rejection;
+};
+
+PumpCommand queuedCommand{};
+PumpAck completedCommand{};
+bool commandPending = false;
+bool ackPending = false;
 // Khóa ngắn bảo vệ `shared`; chỉ giữ trong vài lệnh gán, không gọi hàm chậm bên trong.
 portMUX_TYPE sharedMux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -52,22 +74,48 @@ void controlTask(void*) {
         bool manual = digitalRead(MODE_PIN) == LOW;
 
         portENTER_CRITICAL(&sharedMux);
-        bool pump = shared.pumpOn;
-        if (manual) {
-            pump = shared.manualPumpCommand;
-        } else if (water >= HIGH_THRESHOLD) {
-            pump = true;
-        } else if (water <= LOW_THRESHOLD) {
-            pump = false;
-        }  // giữa hai ngưỡng: giữ nguyên (hysteresis)
-        shared.rawAdc = raw;
-        shared.waterPercent = water;
-        shared.raining = raining;
-        shared.manualMode = manual;
-        shared.pumpOn = pump;
+        SharedState next = shared;
+        const bool hasCommand = commandPending;
+        const PumpCommand command = queuedCommand;
         portEXIT_CRITICAL(&sharedMux);
 
-        digitalWrite(PUMP_PIN, pump ? HIGH : LOW);
+        const char* rejection = nullptr;
+        if (hasCommand) {
+            if (command.type == CommandType::SET_STRATEGY) {
+                if (manual) rejection = "MANUAL_MODE";
+                else next.autoStrategy = command.strategy;
+            } else {
+                if (!manual) rejection = "AUTO_MODE";
+                else next.manualPumpCommand = command.type == CommandType::PUMP_ON;
+            }
+        }
+
+        const bool previous = next.pumpOn;
+        next.rawAdc = raw;
+        next.waterPercent = water;
+        next.raining = raining;
+        next.manualMode = manual;
+        next.pumpOn = pumpOutput(raw, water, previous, manual, next.manualPumpCommand, next.autoStrategy);
+        digitalWrite(PUMP_PIN, next.pumpOn ? HIGH : LOW);
+
+        portENTER_CRITICAL(&sharedMux);
+        shared = next;
+        if (hasCommand) {
+            strlcpy(completedCommand.id, command.id, sizeof(completedCommand.id));
+            completedCommand.pump = next.pumpOn;
+            completedCommand.strategy = next.autoStrategy;
+            completedCommand.rejection = rejection;
+            commandPending = false;
+            ackPending = true;
+        }
+        portEXIT_CRITICAL(&sharedMux);
+
+        if (next.pumpOn != previous) {
+            const char* reason = manual ? "MANUAL command" : next.autoStrategy == AutoStrategy::DRAIN
+                ? (next.pumpOn ? "ADC wet" : "ADC dry")
+                : (next.pumpOn ? ">=70%" : "<=40%");
+            Serial.printf("Pump %s: %s (ADC %d)\n", next.pumpOn ? "ON" : "OFF", reason, raw);
+        }
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
     }
 }
@@ -135,6 +183,11 @@ bool publishJson(const char* topic, const JsonDocument& doc) {
 void clearSession() {
     authState = AuthState::UNAUTH;
     sessionKey[0] = '\0';
+    portENTER_CRITICAL(&sharedMux);
+    commandPending = false;
+    ackPending = false;
+    completedCommand = {};
+    portEXIT_CRITICAL(&sharedMux);
 }
 
 // (1a) Gửi id + mật khẩu để xin session key.
@@ -162,6 +215,7 @@ void sendCollect() {
     doc["rain"] = s.raining;
     doc["pump"] = s.pumpOn;
     doc["mode"] = s.manualMode ? "MANUAL" : "AUTO";
+    doc["autoStrategy"] = strategyName(s.autoStrategy);
     doc["rssi"] = WiFi.RSSI();
     doc["uptime"] = millis() / 1000;
     if (!publishJson(topicCollect, doc)) Serial.println("MQTT TX collect FAILED");
@@ -198,45 +252,83 @@ void handleAuthResult(const JsonDocument& doc) {
     lastAuthRequest = strcmp(reason, "SESSION_EXPIRED") == 0 ? millis() - AUTH_RETRY_MS : millis();
 }
 
-// (3b) Lệnh điều khiển từ Node-RED, (3c) trả ack.
+// Task điều khiển xuất GPIO26 trước khi network task gửi ACK.
+void sendControlAck(const PumpAck& result) {
+    JsonDocument ack;
+    ack["id"] = DEVICE_ID;
+    ack["key"] = sessionKey;
+    ack["cmdId"] = result.id;
+    ack["applied"] = result.rejection == nullptr;
+    ack["pump"] = result.pump;
+    ack["autoStrategy"] = strategyName(result.strategy);
+    if (result.rejection) ack["reason"] = result.rejection;
+    publishJson(topicControlAck, ack);
+    Serial.printf("MQTT control ACK: %s\n", result.rejection ? result.rejection : "APPLIED");
+}
+
+void flushControlAck() {
+    portENTER_CRITICAL(&sharedMux);
+    const bool ready = ackPending;
+    const PumpAck result = completedCommand;
+    ackPending = false;
+    portEXIT_CRITICAL(&sharedMux);
+    if (!ready) return;
+    sendControlAck(result);
+    if (!result.rejection) sendCollect();
+}
+
 void handleControl(const JsonDocument& doc) {
     const char* key = doc["key"] | "";
     if (authState != AuthState::AUTHED || strcmp(key, sessionKey) != 0) {
         Serial.println("MQTT RX control bị bỏ: sai key hoặc chưa auth");
         return;
     }
-    const char* cmd = doc["cmd"] | "";
-    char cmdId[64];
-    strlcpy(cmdId, doc["cmdId"] | "", sizeof(cmdId));
-    bool isOn = strcmp(cmd, "PUMP_ON") == 0;
-    bool valid = isOn || strcmp(cmd, "PUMP_OFF") == 0;
 
-    bool applied = false;
-    const char* reason = nullptr;
-    bool pumpAfter;
-    portENTER_CRITICAL(&sharedMux);
-    if (!valid) {
-        reason = "BAD_CMD";
-    } else if (!shared.manualMode) {
-        reason = "AUTO_MODE";  // AUTO: hysteresis quyết định, bỏ qua lệnh
+    const char* id = doc["cmdId"] | "";
+    PumpCommand command{};
+    if (id[0] == '\0' || strlen(id) >= sizeof(command.id)) return;
+    strlcpy(command.id, id, sizeof(command.id));
+
+    const char* cmd = doc["cmd"] | "";
+    const char* rejection = nullptr;
+    if (strcmp(cmd, "SET_STRATEGY") == 0) {
+        command.type = CommandType::SET_STRATEGY;
+        const char* strategy = doc["autoStrategy"] | "";
+        if (strcmp(strategy, "DRAIN") == 0) command.strategy = AutoStrategy::DRAIN;
+        else if (strcmp(strategy, "HYSTERESIS") != 0) rejection = "BAD_STRATEGY";
+    } else if (strcmp(cmd, "PUMP_ON") == 0) {
+        command.type = CommandType::PUMP_ON;
+    } else if (strcmp(cmd, "PUMP_OFF") == 0) {
+        command.type = CommandType::PUMP_OFF;
     } else {
-        shared.manualPumpCommand = isOn;
-        applied = true;
+        rejection = "BAD_CMD";
     }
-    pumpAfter = applied ? shared.manualPumpCommand : shared.pumpOn;
+
+    portENTER_CRITICAL(&sharedMux);
+    const SharedState current = shared;
+    const bool duplicatePending = commandPending && strcmp(id, queuedCommand.id) == 0;
+    const bool duplicateCompleted = strcmp(id, completedCommand.id) == 0;
+    const PumpAck previousAck = completedCommand;
+    const bool busy = commandPending || ackPending;
+    if (!rejection && !busy && !duplicateCompleted) {
+        queuedCommand = command;
+        commandPending = true;
+    }
     portEXIT_CRITICAL(&sharedMux);
 
-    JsonDocument ack;
-    ack["id"] = DEVICE_ID;
-    ack["key"] = sessionKey;
-    ack["cmdId"] = cmdId;
-    ack["applied"] = applied;
-    ack["pump"] = pumpAfter;
-    if (reason) ack["reason"] = reason;
-    publishJson(topicControlAck, ack);
-    Serial.print("MQTT RX control ");
-    Serial.print(cmd);
-    Serial.println(applied ? " -> APPLIED" : " -> IGNORED");
+    if (duplicatePending) return;
+    if (duplicateCompleted) {
+        sendControlAck(previousAck);
+        return;
+    }
+    if (rejection || busy) {
+        PumpAck result{};
+        strlcpy(result.id, id, sizeof(result.id));
+        result.pump = current.pumpOn;
+        result.strategy = current.autoStrategy;
+        result.rejection = rejection ? rejection : "BUSY";
+        sendControlAck(result);
+    }
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
@@ -281,6 +373,8 @@ void printStatus() {
     Serial.printf("Water Status : %s\n", waterStatus(s.waterPercent));
     Serial.printf("Rain Status  : %s\n", s.raining ? "RAIN" : "NO_RAIN");
     Serial.printf("Mode         : %s\n", s.manualMode ? "MANUAL" : "AUTO");
+    Serial.printf("Auto strategy: %s, effective: %s\n", strategyName(s.autoStrategy),
+                  s.manualMode ? "MANUAL" : s.autoStrategy == AutoStrategy::DRAIN ? "AUTO_DRAIN" : "AUTO_HYSTERESIS");
     if (s.manualMode) Serial.printf("Manual Cmd   : %s\n", s.manualPumpCommand ? "ON" : "OFF");
     Serial.printf("Pump         : %s\n", s.pumpOn ? "ON" : "OFF");
     Serial.printf("WiFi         : %s\n", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
@@ -306,6 +400,7 @@ void networkTask(void*) {
             if (authState != AuthState::AUTHED) {
                 if (elapsedSince(lastAuthRequest) >= AUTH_RETRY_MS) sendAuthRequest();
             } else {
+                flushControlAck();
                 if (elapsedSince(lastCollect) >= COLLECT_INTERVAL_MS) sendCollect();
                 if (elapsedSince(lastKeepalive) >= KEEPALIVE_INTERVAL_MS) sendKeepalive();
             }

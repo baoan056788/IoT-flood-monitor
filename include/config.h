@@ -6,7 +6,7 @@
 
 // ---------- Phiên bản ----------
 // Gửi trong auth/request (trường "fw"), Node-RED hiển thị lại trong app/status.
-#define FW_VERSION "2.0.0-mqtt4"
+#define FW_VERSION "2.1.0-mqtt4"
 
 // ---------- Chân GPIO ----------
 // Output bơm (mô phỏng bằng LED). HIGH = bơm chạy.
@@ -19,12 +19,7 @@ constexpr int RAIN_PIN = 27;
 constexpr int MODE_PIN = 25;
 
 // ---------- Điều khiển bơm (AUTO) ----------
-// Mực nước (%) <= ngưỡng này thì tắt bơm (trạng thái SAFE).
-constexpr float LOW_THRESHOLD = 40.0f;
-// Mực nước (%) >= ngưỡng này thì bật bơm (trạng thái FLOOD).
-// Giữa hai ngưỡng (WARNING) bơm giữ trạng thái trước đó: đây là hysteresis,
-// tránh bơm bật/tắt liên tục khi nước dao động quanh một ngưỡng.
-constexpr float HIGH_THRESHOLD = 70.0f;
+// Quy tắc 70/40 và AUTO_DRAIN ở pump-control.h.
 // Giá trị ADC lớn nhất (12 bit), dùng để đổi ADC sang %.
 constexpr float ADC_MAX = 4095.0f;
 

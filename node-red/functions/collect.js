@@ -22,6 +22,7 @@ const valid =
   typeof p.rain === "boolean" &&
   typeof p.pump === "boolean" &&
   (p.mode === "AUTO" || p.mode === "MANUAL") &&
+  (p.autoStrategy === undefined || isStrategy(p.autoStrategy)) &&
   Number.isInteger(p.rssi) &&
   Number.isInteger(p.uptime) && p.uptime >= 0;
 if (!valid) {
@@ -31,10 +32,12 @@ if (!valid) {
   return null;
 }
 
+dev.autoStrategy = p.autoStrategy ?? null;
 dev.mode = p.mode; // Control service dùng để chặn lệnh khi đang AUTO
 save(all);
 node.status({ fill: "blue", shape: "dot", text: `${id} ${p.water}% ${p.pump ? "ON" : "OFF"} ${p.mode}` });
 return [[out(`${base}/app/telemetry`, {
   seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
   rssi: p.rssi, uptime: p.uptime, receivedAt: iso(now),
+  ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
 })]];

@@ -10,17 +10,23 @@ const reqId = p && typeof p.reqId === "string" && p.reqId ? p.reqId.slice(0, 64)
 const reject = (reason) => [[result({ reqId, status: "REJECTED", reason })]];
 
 if (!p || !reqId) return reject("BAD_PAYLOAD");
-if (p.cmd !== "PUMP_ON" && p.cmd !== "PUMP_OFF") return reject("BAD_CMD");
+const isStrategyRequest = p.cmd === "SET_STRATEGY";
+if (!isStrategyRequest && p.cmd !== "PUMP_ON" && p.cmd !== "PUMP_OFF") return reject("BAD_CMD");
+if (isStrategyRequest && !isStrategy(p.autoStrategy)) return reject("BAD_STRATEGY");
 if (!dev || dev.auth !== "PASS" || !dev.key) return reject("NOT_AUTHENTICATED");
 if (!dev.online) return reject("DEVICE_OFFLINE");
 if (dev.mode == null) return reject("MODE_UNKNOWN");
-if (dev.mode !== "MANUAL") return reject("AUTO_MODE");
+if (isStrategyRequest) {
+  if (dev.mode !== "AUTO") return reject("MANUAL_MODE");
+  if (!isStrategy(dev.autoStrategy)) return reject("UNSUPPORTED_STRATEGY");
+} else if (dev.mode !== "MANUAL") return reject("AUTO_MODE");
 
 const cmdId = crypto.randomUUID();
-dev.pending[cmdId] = { reqId, at: now };
+const strategy = isStrategyRequest ? { autoStrategy: p.autoStrategy } : {};
+dev.pending[cmdId] = { reqId, at: now, ...strategy };
 save(all);
 node.status({ fill: "yellow", shape: "dot", text: `${id} ${p.cmd} SENT` });
 return [[
-  out(`${base}/control`, { key: dev.key, cmdId, cmd: p.cmd }, 1),
+  out(`${base}/control`, { key: dev.key, cmdId, cmd: p.cmd, ...strategy }, 1),
   result({ reqId, cmdId, status: "SENT" }),
 ]];

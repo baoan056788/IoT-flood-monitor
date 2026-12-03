@@ -13,10 +13,16 @@ if (!p || !validKey(dev, p) || p.id !== id) {
 }
 const pending = dev.pending[p.cmdId];
 if (!pending) return null; // ack trễ (đã TIMEOUT) hoặc của phiên cũ
+if (pending.autoStrategy && p.applied === true && p.autoStrategy !== pending.autoStrategy) {
+  dev.rejected++;
+  save(all);
+  return null;
+}
 delete dev.pending[p.cmdId];
 save(all);
 const applied = p.applied === true;
 const body = { reqId: pending.reqId, cmdId: p.cmdId, status: applied ? "APPLIED" : "IGNORED" };
+if (applied && pending.autoStrategy) body.autoStrategy = p.autoStrategy;
 if (!applied) body.reason = typeof p.reason === "string" ? p.reason.slice(0, 32) : "UNKNOWN";
 node.status({ fill: applied ? "green" : "grey", shape: "dot", text: `${id} ${body.status}` });
 return [[out(`${base}/app/control/result`, body, 1)]];
