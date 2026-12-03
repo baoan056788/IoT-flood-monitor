@@ -1,5 +1,5 @@
 import {constrainCamera} from './camera-bounds.js';
-import { WATER, levelToHeight, flowVisible } from "./water-model.js";
+import { WATER, DEMO_FLOOD, waterSurfaceHeight, waterWaveAmplitude, flowVisible } from "./water-model.js";
 import { createWaterInstrumentation } from "./water-instrumentation.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -321,9 +321,9 @@ export function createScene(host, onSelect) {
     depthWrite: false,
     side: T.DoubleSide,
   });
-  const volume = box(10.1, 1, 8.1, 0, 0.5, 0, waterMat);
+  const volume = box(DEMO_FLOOD.width, 1, DEMO_FLOOD.length, 0, 0.5, 0, waterMat);
   volume.castShadow = false;
-  const waterGeo = new T.PlaneGeometry(10.1, 8.1, 70, 55);
+  const waterGeo = new T.PlaneGeometry(DEMO_FLOOD.width, DEMO_FLOOD.length, 70, 55);
   waterGeo.rotateX(-Math.PI / 2);
   const waterNormal = new T.TextureLoader().load("/assets/water-normal.png");
   waterNormal.wrapS = waterNormal.wrapT = T.RepeatWrapping;
@@ -494,23 +494,25 @@ export function createScene(host, onSelect) {
   function update(s, dt, explain) {
     const t = s.simulationTime || 0,
       level = s.waterLevel ?? 0;
-    const height = levelToHeight(level);
+    const height = waterSurfaceHeight(level, s.source);
     const h = Math.max(0.001, height - WATER.floor);
     const flowing = flowVisible(s);
-    instrumentation.update(s, camera);
+    instrumentation.update(s, camera, explain);
     volume.scale.y = h;
     volume.position.y = h / 2 + WATER.floor;
     surface.position.y = height;
     volume.visible = surface.visible =
       s.waterLevel != null && height > WATER.floor;
-    let attr = waterGeo.attributes.position;
-    for (let i = 0; i < attr.count; i++) {
-      let x = attr.getX(i),
-        z = attr.getZ(i);
-      attr.setY(i, Math.sin(x * 3 + t * 1.5) * Math.cos(z * 2 + t) * 0.012);
+    if (surface.visible) {
+      const attr = waterGeo.attributes.position;
+      const amplitude = waterWaveAmplitude(height);
+      for (let i = 0; i < attr.count; i++) {
+        const x = attr.getX(i), z = attr.getZ(i);
+        attr.setY(i, Math.sin(x * 3 + t * 1.5) * Math.cos(z * 2 + t) * amplitude);
+      }
+      attr.needsUpdate = true;
+      waterGeo.computeVertexNormals();
     }
-    attr.needsUpdate = true;
-    waterGeo.computeVertexNormals();
     const rainAmount = !s.rainEnabled ? 0 : s.source === "DEMO" ? s.rainPercent / 100 : 0.65;
     const rainCount = Math.round(count * rainAmount);
     const runoffCount = Math.round(runoff.length * rainAmount);
@@ -618,9 +620,15 @@ export function createScene(host, onSelect) {
       placed.push({ x: labelX, y: labelY });
       el.style.top = `${Math.max(110,Math.min(host.clientHeight-160,labelY))}px`;
       el.style.display =
-        v.z > 1 || (!architecture.visible && id === "rain") ? "none" : "";
+        v.z > 1 || (!architecture.visible && id === "rain") || (!explain && id !== "pump") ? "none" : "";
+      if (id === "pump") {
+        const text = "Máy bơm · " + (s.pumpState == null ? "—" : s.pumpState ? "Đang chạy" : "Đã tắt");
+        if (el.textContent !== text) el.textContent = text;
+        el.dataset.running = String(s.pumpState === true);
+      }
       el.classList.toggle("explaining", explain);
     });
+    host.classList.toggle("show-technical", explain);
     const now = performance.now();
     frameTimes.push(now - lastFrame);
     lastFrame = now;
@@ -640,7 +648,7 @@ export function createScene(host, onSelect) {
         heapUsed:performance.memory?.usedJSHeapSize??null,
         heapTotal:performance.memory?.totalJSHeapSize??null,
         geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
-        source:s.source,level:s.waterLevel,rain:s.rainEnabled,rainCount,runoffCount,pump:s.pumpState,flow:s.pumpOutflow,xray,explain,
+        source:s.source,level:s.waterLevel,waterSurfaceY:s.waterLevel==null?null:height,floorWaterVisible:surface.visible,rain:s.rainEnabled,rainCount,runoffCount,pump:s.pumpState,flow:s.pumpOutflow,flowIllustrative:s.flowIllustrative===true,xray,explain,
         camera:camera.position.toArray(),target:controls.target.toArray(),
         triangles: renderer.info.render.triangles,
         drawCalls: renderer.info.render.calls,

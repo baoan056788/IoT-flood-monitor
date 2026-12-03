@@ -1,0 +1,11 @@
+.email-settings { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #dce5ef; }
+.email-settings fieldset { margin: .65rem 0; padding: .65rem; min-width: 0; border: 1px solid #dce5ef; border-radius: 8px; }
+.email-settings ul { padding: 0; list-style: none; }
+.email-settings [data-recipients] li, .email-settings-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .35rem 0;
+}
+.email-settings [data-recipients] li { justify-content: space-between; border-bottom: 1px solid #edf2f6; padding: .35rem 0; }
+.email-settings li span { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
+.email-settings input[type=email] { flex: 1 1 10rem; min-width: 0; max-width: 100%; }
+.email-settings input[type=checkbox] { width: auto; }
+.email-settings [data-message] { color: #235280; overflow-wrap: anywhere; }

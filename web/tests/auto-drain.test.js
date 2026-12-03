@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { controller, Simulation, DT } from "../src/simulation.js";
 import { DemoDirector } from "../src/demo-director.js";
 import { EventNotices } from "../src/notifications.js";
+import { waterSurfaceHeight, WATER } from "../src/water-model.js";
 
 for (const [id, water, expected] of [
   ["AD01", 0, false], ["AD02", 1, true], ["AD03", 5, true],
@@ -142,6 +143,118 @@ for (const scenario of ["drain","storm"]) {
     });
   }
 }
+
+for (const speed of [1, 2, 4]) {
+  test(`Full Auto Drain at ${speed}× shows overflow, then stops dry`, () => {
+    const sim = new Simulation();
+    const director = new DemoDirector();
+    sim.afterTick = state => director.observe(state);
+    sim.start("storm");
+    sim.simulationSpeed = speed;
+    director.queueView("overview");
+    assert.deepEqual([sim.waterLevel, sim.rainPercent, sim.pumpState], [0, 0, false]);
+    const views = [];
+    let firstPump, maxWetTime, lastWetTime, firstDrain;
+    let storms = 0;
+    for (let i = 0; i < 5000 && sim.simulationStatus !== "completed"; i++) {
+      const camera = director.takeCamera(sim, i * DT);
+      if (camera) views.push(camera);
+      const wasRaining = sim.rainEnabled;
+      sim.advance(DT);
+      if (!wasRaining && sim.rainEnabled) storms++;
+      if (sim.pumpState) firstPump ??= sim.waterLevel;
+      if (sim.waterLevel === 100 && sim.rainEnabled) {
+        if (maxWetTime !== undefined) assert.equal(sim.overflowRate, 4);
+        maxWetTime ??= sim.simulationTime;
+        lastWetTime = sim.simulationTime;
+        assert.deepEqual([sim.inflowRate, sim.pumpOutflow], [8, 4]);
+      }
+      if (sim.stage === 3) firstDrain ??= [sim.rainPercent, sim.pumpState, sim.waterLevel];
+    }
+    assert.ok(firstPump > 0 && firstPump < 2);
+    assert.ok(lastWetTime - maxWetTime >= 2.7);
+    assert.ok(Math.abs(waterSurfaceHeight(100, "DEMO") - WATER.floor - 2.86) < 1e-9);
+    assert.deepEqual(firstDrain.slice(0, 2), [0, true]);
+    assert.ok(firstDrain[2] > 95);
+    assert.deepEqual([sim.waterLevel, sim.pumpState, sim.pumpOutflow, sim.simulationStatus], [0, false, 0, "completed"]);
+    assert.equal(storms, 1);
+    for (const name of ["overview", "rain", "sensor", "pump", "basement", "recovery", "drain"]) {
+      assert.ok(views.includes(name), `Missing camera: ${name}`);
+    }
+    const time = sim.simulationTime;
+    sim.advance(10);
+    assert.equal(sim.simulationTime, time);
+    assert.equal(director.takeCamera(sim, 100), "overview");
+  });
+}
+
+test("storm Guided pauses at maximum flood, and reset discards partial peak hold", () => {
+  const sim = new Simulation();
+  const director = new DemoDirector();
+  director.reset(true);
+  sim.afterTick = state => director.observe(state);
+  sim.start("storm");
+  for (let i = 0; i < 1000 && director.checkpoint?.id !== "peak"; i++) {
+    if (director.waiting) director.next(sim);
+    sim.advance(DT);
+  }
+  assert.equal(director.checkpoint?.id, "peak");
+  assert.equal(sim.waterLevel, 100);
+  const time = sim.simulationTime;
+  sim.advance(20);
+  assert.equal(sim.simulationTime, time);
+  director.next(sim);
+  sim.advance(1);
+  assert.equal(sim.rainPercent, 100);
+  assert.notEqual(sim.peakReachedAt, null);
+  sim.reset("storm");
+  director.reset();
+  assert.deepEqual([sim.waterLevel, sim.rainPercent, sim.pumpState, sim.peakReachedAt], [0, 0, false, null]);
+  assert.equal(director.waiting, false);
+});
+
+test("Full Auto Hysteresis keeps its rain, ESP32, pump and drain shots", () => {
+  const sim = new Simulation();
+  const director = new DemoDirector();
+  sim.afterTick = state => director.observe(state);
+  sim.start("hysteresis");
+  director.queueView("overview");
+  const views = [];
+  for (let i = 0; i < 800; i++) {
+    sim.advance(DT);
+    const view = director.takeCamera(sim, i * DT);
+    if (view) views.push(view);
+  }
+  assert.deepEqual(views, ["overview", "rain", "sensor", "esp", "pump", "drain", "pump", "overview"]);
+  assert.deepEqual([sim.waterLevel, sim.pumpState, sim.simulationStatus], [40, false, "completed"]);
+});
+
+test("free Manual camera sees rain, water and user pump changes without commanding it", () => {
+  const sim = new Simulation();
+  const director = new DemoDirector();
+  sim.controlMode = "MANUAL";
+  sim.setLevel(0);
+  director.observe(sim);
+  sim.afterTick = state => director.observe(state);
+  sim.setRain(100);
+  sim.play();
+  sim.advance(0.5);
+  assert.equal(director.takeCamera(sim, 0), "rain");
+  assert.equal(director.takeCamera(sim, 1), null);
+  assert.equal(director.takeCamera(sim, 1.3), "sensor");
+  assert.equal(sim.pumpState, false);
+  director.userControl();
+  sim.manualCommand = true;
+  sim.advance(DT);
+  assert.equal(director.takeCamera(sim, 2.6), null);
+  director.resume();
+  assert.equal(director.takeCamera(sim, 2.6), "pump");
+  sim.setRain(0);
+  sim.advance(1);
+  assert.equal(director.takeCamera(sim, 4), "drain");
+  assert.equal(sim.pumpState, true);
+  assert.equal(sim.manualCommand, true);
+});
 
 test("AD27: notices emit transitions and suppress repeated or intermittent telemetry", () => {
   const notices = new EventNotices();

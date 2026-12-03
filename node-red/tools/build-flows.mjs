@@ -10,8 +10,11 @@ const root = new URL("../", import.meta.url);
 // các function tự suy ra prefix từ msg.topic, nên đổi prefix chỉ cần sửa một chỗ này.
 export const TOPIC_PREFIX = "iot-flood-monitor/group03";
 
+export function normalizeFunctionSource(source) {
+  return source.replaceAll("\r\n", "\n");
+}
 function readFunction(file) {
-  return readFileSync(new URL(file, root), "utf8").replaceAll("\r\n", "\n");
+  return normalizeFunctionSource(readFileSync(new URL(file, root), "utf8"));
 }
 const common = readFunction("functions/_common.js");
 export function functionCode(name) {
@@ -86,6 +89,11 @@ auth.mqttIn("auth/request", 1, "auth", "Authentication service", "Vào {id,passw
 const collect = tab("tab_collect", "2. Collect", "Bước 2b: nhận dữ liệu cảm biến, kiểm tra key và miền giá trị.");
 collect.comment("collect → kiểm tra key + range → app/telemetry", "Xem docs/ARCHITECTURE.md mục 3.2 và 4.");
 collect.mqttIn("collect", 0, "collect", "Collect service", "Vào collect; ra app/telemetry hoặc auth/result SESSION_EXPIRED.");
+const collectFunction = nodes.find(n => n.id === "tab_collect_collect");
+collectFunction.outputs = 2;
+collectFunction.wires.push(["live_notifications"]);
+nodes.push({id:"live_notifications",type:"function",z:"tab_collect",name:"Email LIVE events (Telegram optional)",func:functionCode("notifications"),outputs:0,
+  timeout:0,noerr:0,initialize:"",finalize:"",libs:[],x:820,y:230,wires:[]});
 
 const control = tab("tab_control", "3. Control", "Bước 3a/3d: chuyển yêu cầu của web thành lệnh có key, theo dõi ack.");
 control.comment("app/control/request → control → control/ack → app/control/result", "Xem docs/ARCHITECTURE.md mục 3.3 và 4.");

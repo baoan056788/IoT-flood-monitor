@@ -1,0 +1,43 @@
+{
+  "at": "2026-12-03T13:35:11.908Z",
+  "L20": "INCONCLUSIVE",
+  "serialBoot": "PASS",
+  "before": {
+    "source": "LIVE",
+    "simulationStatus": "live",
+    "controlMode": "AUTO",
+    "autoStrategy": "DRAIN",
+    "waterLevel": 0,
+    "rainEnabled": false,
+    "pumpState": false,
+    "systemStatus": "ONLINE",
+    "auth": "PASS",
+    "pumpOutflow": null,
+    "flowIllustrative": false,
+    "simulationTime": 0
+  },
+  "brokerStop": {
+    "serialByteOffset": 55674,
+    "simulatorStopped": false,
+    "pid": 35168,
+    "at": "2026-12-03T13:18:37.2665944Z",
+    "action": "STOP PROJECT QA BROKER ONLY"
+  },
+  "observation": "Wokwi timer advanced; potentiometer changed 0 to 200 to 0 while broker stopped. RFC2217 stream stopped after broker loss; LED was outside captured viewport. No claim of OFFLINE local pump PASS. No fresh device collect in initial broker recovery observation.",
+  "recovery": "Reloaded project VS Code window and started Wokwi via extension after unsuccessful attempt; fresh auth/telemetry recovered. Firmware was restarted only after L20 attempt, not used as evidence of keeping it running.",
+  "final": {
+    "source": "LIVE",
+    "simulationStatus": "live",
+    "controlMode": "AUTO",
+    "autoStrategy": "HYSTERESIS",
+    "waterLevel": 0,
+    "rainEnabled": false,
+    "pumpState": false,
+    "systemStatus": "ONLINE",
+    "auth": "PASS",
+    "pumpOutflow": null,
+    "flowIllustrative": false,
+    "simulationTime": 0
+  },
+  "emailAcceptanceReplayed": false
+}

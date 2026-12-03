@@ -1,5 +1,15 @@
 # Kiến trúc 4 tầng MQTT — ESP32 · HiveMQ · Node-RED · Web
 
+## Profile FINAL 08 và Email Notification LIVE
+
+Web quản lý người nhận qua GET/PUT cùng origin trên profile local. Node-RED kiểm tra Origin, CSRF, revision và địa chỉ trước khi ghi JSON bền vững. Nodemailer đọc danh sách đã lưu khi bắt đầu gửi. Địa chỉ đích nằm trong SMTP envelope. Xem [sơ đồ đầy đủ](final-07-08/CLOSURE_DIAGRAMS.md).
+
+Nghiệm thu hiện tại dùng broker QA loopback TCP 28870/WS 28871/mqtt, Node-RED 1881 và Web 5173. Các mô tả HiveMQ công cộng bên dưới là baseline lịch sử/profile mặc định; không dùng để gửi lệnh thử nghiệm. Namespace/payload thiết bị không đổi. Wokwi QA dùng `host.wokwi.internal:28870`; `wokwi.toml` trỏ đúng profile QA và khai báo RFC2217 4000 để phục vụ ghi Serial, cần simulator nạp cấu hình này khi khởi động.
+
+Collect giữ output app/telemetry như cũ, thêm output nội bộ chỉ sau kiểm tra key/range/heartbeat tới shared notification events. **Nodemailer → Gmail SMTP (587 STARTTLS bắt buộc)** là transport chính, HTML/plain text cho E01–E05. Telegram là wrapper tùy chọn, mặc định tắt. Không có topic notification mới trên broker; không thay firmware hoặc thêm quyền pump từ notification. Credential chỉ từ env/local `.env` đã Git ignore; dedup theo state/seq/session, debounce pump/dry, cảnh báo ngập theo đợt; queue tối đa 32. DEMO không nối vào service này. Dashboard notices vẫn được giữ. Chi tiết: [EMAIL-NOTIFICATION.md](EMAIL-NOTIFICATION.md).
+
+Kết quả runtime thật và gate chưa đạt nằm trong [REPORT.md](final-07-08/REPORT.md) và [REAL_E2E_MATRIX.md](final-07-08/REAL_E2E_MATRIX.md). SMTP accepted không đồng nghĩa thư vào Inbox; thông báo chỉ PASS sau khi nhận thật. Không ghi Telegram là đã nghiệm thu.
+
 Tài liệu này thay contract `basement/*` cũ (xem lịch sử trong [TEAM_HANDOFF.md](TEAM_HANDOFF.md) và [LIVE_01_INTEGRATION_REPORT.md](LIVE_01_INTEGRATION_REPORT.md)). Hệ thống được tổ chức theo mẫu *Design Example: Smart Hydroponic Farming*, bản **demo, không có server riêng và không có database**: Node-RED đóng vai phần "MQTT services on Server".
 
 ## 1. Sơ đồ

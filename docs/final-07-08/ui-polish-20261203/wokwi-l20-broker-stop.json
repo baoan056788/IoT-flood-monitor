@@ -1,0 +1,8 @@
+{
+  "stoppedAt": "2026-12-03T15:58:09.8623242Z",
+  "qaBrokerPid": 19008,
+  "tcpPort": 28870,
+  "wsPort": 28871,
+  "tcpListening": false,
+  "wsListening": false
+}

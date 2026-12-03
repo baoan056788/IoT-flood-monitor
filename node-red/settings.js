@@ -28,12 +28,34 @@ for (const [key, value] of Object.entries(defaults)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
+const telegram = require("./services/telegram.cjs").createTelegramService({
+      enabled: process.env.TELEGRAM_ENABLED === "true",
+      token: process.env.TELEGRAM_BOT_TOKEN || "",
+      chatId: process.env.TELEGRAM_CHAT_ID || "",
+      deviceId: process.env.DEVICE_ID,
+    });
+
+const notificationSettings = require("./services/notification-settings.cjs").createSettingsStore({
+  file:process.env.NODE_RED_NOTIFICATION_SETTINGS_FILE || path.join(__dirname,".runtime","notification-settings.json"),
+  initialEmail:process.env.EMAIL_TO || "", initialEnabled:process.env.EMAIL_ENABLED === "true",
+});
+const email = require("./services/email.cjs").createEmailService({env:process.env,settingsStore:notificationSettings});
+const notificationApi = require("./services/notification-settings-api.cjs").createSettingsApi({store:notificationSettings,email,port:Number(process.env.NODE_RED_PORT)||1880});
+
 module.exports = {
+  functionGlobalContext: { telegram, email },
+  // Local editor diagnostic: safe delivery counters only, never credential/API URL.
+  httpAdminMiddleware(req, res, next) {
+    if (String(req.url).startsWith("/api/notifications/")) return notificationApi(req,res,next);
+    if (req.method === "GET" && req.path === "/qa/telegram-status") return res.json(telegram.status());
+    if (req.method === "GET" && req.path === "/qa/email-status") return res.json(email.status());
+    next();
+  },
   // Địa chỉ/cổng của editor Node-RED. 127.0.0.1 = chỉ máy này truy cập được.
   uiHost: process.env.NODE_RED_HOST || "127.0.0.1",
   uiPort: Number(process.env.NODE_RED_PORT) || 1880,
   // File flow được commit vào Git (sinh bởi tools/build-flows.mjs).
-  flowFile: "flows.json",
+  flowFile: process.env.NODE_RED_FLOW_FILE || "flows.json",
   flowFilePretty: true,
   // Khóa mã hóa flows_cred.json. Flow này không lưu credential nên để false.
   credentialSecret: process.env.NODE_RED_CREDENTIAL_SECRET || false,

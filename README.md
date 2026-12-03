@@ -1,5 +1,11 @@
 # Smart Basement Flood Warning & Auto Pump
 
+## Trạng thái nghiệm thu FINAL 08-FINAL
+
+Quản lý người nhận ở **Cài đặt → Cài đặt thông báo Email**, tối đa 10 địa chỉ. Thay đổi áp dụng sau khi lưu và giữ qua restart. [Quy trình kiểm tra Web thủ công](docs/final-07-08/BROWSER_MANUAL.md) · [Trạng thái release candidate](docs/final-07-08/RELEASE_CANDIDATE.md).
+
+Đã có bằng chứng Wokwi thật cho HYSTERESIS, AUTO DRAIN, MANUAL, ACK và auth lại qua broker QA cách ly. **Email qua Gmail SMTP là nền tảng thông báo chính, đã PASS gửi và nhận thật:** 8 thư trong Inbox, E01–E05, cả ba chế độ và chống spam. Telegram tùy chọn, mặc định tắt, chưa nghiệm thu. Browser acceptance/render soak cuối chưa hoàn tất, nên **toàn bộ FINAL 08 chưa FULL PASS**. Xem [báo cáo cập nhật](docs/final-07-08/REPORT.md), [ma trận E2E](docs/final-07-08/REAL_E2E_MATRIX.md), [runbook QA](docs/final-07-08/RUNBOOK.md) và [Email Notification](docs/EMAIL-NOTIFICATION.md).
+
 ## Nghiệm thu Auto Drain và mưa thay đổi
 
 Bản firmware giữ GPIO25 làm công tắc AUTO/MANUAL và khởi động với HYSTERESIS 70%/40%. Trong AUTO, tùy chọn DRAIN bật bơm ngay khi ADC thô lớn hơn 0 và tắt khi ADC bằng 0. Web LIVE chỉ xác nhận strategy theo collect của thiết bị. Web DEMO có năm preset mưa, thanh kéo 0–100%, Guided, Full Auto và chạy tự do. Mô hình nước dùng điểm phần trăm theo giây mô phỏng, không phải lưu lượng đo từ bơm.

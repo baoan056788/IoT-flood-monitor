@@ -1,4 +1,4 @@
-// SIMULATED elevations in model metres. Percentage is sensor travel, not garage height.
+// Legacy sensor proxy used in LIVE and for the existing controller reference volume.
 export const WATER = Object.freeze({
   floor: 0.04,
   bottom: -0.56,
@@ -13,6 +13,27 @@ export const clampLevel = (n) =>
   Math.min(100, Math.max(0, Number.isFinite(n) ? n : 0));
 export const levelToHeight = (n) =>
   WATER.bottom + (clampLevel(n) / 100) * (WATER.top - WATER.bottom);
+
+// The GLB is a cutaway. Contain the displayed volume inside its interior faces.
+export const DEMO_FLOOD = Object.freeze({
+  width: 10.1,
+  length: 8.1,
+  pitFullAt: 10,
+  top: 2.9,
+  waveAmplitude: 0.012,
+});
+
+export function waterSurfaceHeight(level, source) {
+  if (source !== "DEMO") return levelToHeight(level);
+  const p = clampLevel(level);
+  const { pitFullAt, top } = DEMO_FLOOD;
+  if (p < pitFullAt) return WATER.bottom + (WATER.floor - WATER.bottom) * (p / pitFullAt);
+  return WATER.floor + (top - WATER.floor) * ((p - pitFullAt) / (100 - pitFullAt));
+}
+
+export function waterWaveAmplitude(height) {
+  return Math.min(DEMO_FLOOD.waveAmplitude, Math.max(0, height - WATER.floor));
+}
 export function levelToVolume(n) {
   const h = levelToHeight(n);
   return (
@@ -47,6 +68,8 @@ export function actualOutflow(on, volume, inflow, dt, power = CAPACITY * 0.04, r
     : 0;
 }
 export function flowVisible(s) {
+  if (s.source === "LIVE")
+    return s.flowIllustrative === true && s.pumpState === true && s.waterLevel > 0;
   return (
     s.source === "DEMO" &&
     s.pumpState === true &&

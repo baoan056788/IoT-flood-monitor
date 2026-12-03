@@ -3,9 +3,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import nodes, { functionCode, TOPIC_PREFIX } from "../tools/build-flows.mjs";
+import nodes, { functionCode, TOPIC_PREFIX, normalizeFunctionSource } from "../tools/build-flows.mjs";
 
 const BASE = `${TOPIC_PREFIX}/esp32-01`;
+
+test("LF/CRLF checkouts generate identical function strings and executable service code", () => {
+  for (const file of ["_common", "auth", "collect", "control-request", "control-ack", "status"]) {
+    const lf = readFileSync(new URL(`../functions/${file}.js`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+    assert.equal(normalizeFunctionSource(lf.replaceAll("\n", "\r\n")), normalizeFunctionSource(lf));
+  }
+  assert.doesNotThrow(() => new Function("msg", "node", "global", "env", "crypto", functionCode("auth")));
+});
 
 function runtime(envOverrides = {}) {
   const store = {};
@@ -17,19 +25,19 @@ function runtime(envOverrides = {}) {
     node: { warn() {}, status() {} },
   };
   const realNow = Date.now;
-  const run = (name, msg = {}) => {
+  const outputs = (name, msg = {}) => {
     Date.now = () => clock;
     try {
       const fn = new Function("msg", "node", "global", "env", "crypto", functionCode(name));
-      const result = fn(msg, ctx.node, ctx.global, ctx.env, crypto);
-      return result ? result[0] : [];
+      return fn(msg, ctx.node, ctx.global, ctx.env, crypto);
     } finally {
       Date.now = realNow;
     }
   };
+  const run = (name, msg = {}) => outputs(name, msg)?.[0] || [];
   const send = (suffix, name, payload, extra = {}) =>
     run(name, { topic: `${BASE}/${suffix}`, payload: typeof payload === "string" ? payload : JSON.stringify(payload), ...extra });
-  return { run, send, store, advance: (ms) => (clock += ms) };
+  return { run, outputs, send, store, advance: (ms) => (clock += ms) };
 }
 const find = (msgs, suffix) => msgs.find((m) => m.topic.endsWith(suffix));
 const reading = (key, extra = {}) => ({ id: "esp32-01", key, seq: 1, water: 72.5, rain: true, pump: true, mode: "MANUAL", rssi: -55, uptime: 30, ...extra });
@@ -225,4 +233,18 @@ test("strategy: reject invalid strategy, unauthenticated device and malformed te
   assert.equal(request("DRAIN"),"NOT_AUTHENTICATED");
   const key=online(rt);
   assert.deepEqual(rt.send("collect","collect",reading(key,{autoStrategy:"INVALID"})),[]);
+});
+
+test("Telegram internal wire only receives validated fresh authenticated LIVE collect, never session key", () => {
+  const rt=runtime(),key=online(rt);
+  const message={topic:`${BASE}/collect`,payload:JSON.stringify(reading(key))};
+  const outputs=rt.outputs('collect',message);
+  assert.equal(outputs[1][0].payload.source,'LIVE');
+  assert.equal(outputs[1][0].payload.deviceId,'esp32-01');
+  assert.ok(outputs[1][0].payload.session);
+  assert.ok(!JSON.stringify(outputs[1]).includes(key));
+  assert.equal(rt.outputs('collect',{...message,retain:true}),null);
+  assert.equal(rt.outputs('collect',{...message,payload:JSON.stringify(reading('wrong'))})?.[1],undefined);
+  rt.advance(30001);
+  assert.equal(rt.outputs('collect',message)[1],null);
 });

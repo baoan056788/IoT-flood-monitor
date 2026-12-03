@@ -40,4 +40,8 @@ return [[out(`${base}/app/telemetry`, {
   seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
   rssi: p.rssi, uptime: p.uptime, receivedAt: iso(now),
   ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
-})]];
+})], dev.online && now - dev.lastSeen < KEEPALIVE_TIMEOUT_MS && dev.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw) ? [{payload:{
+  source:"LIVE", deviceId:id, session:dev.notificationSession,
+  seq:p.seq, water:p.water, rain:p.rain, pump:p.pump, mode:p.mode,
+  autoStrategy:p.autoStrategy ?? null, receivedAt:iso(now),
+}}] : null];

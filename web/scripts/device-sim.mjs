@@ -3,7 +3,7 @@
 //
 // Chạy:  node scripts/device-sim.mjs
 // Biến môi trường (đều có mặc định):
-//   MQTT_URL       broker, mặc định mqtt://broker.hivemq.com:1883
+//   MQTT_URL       broker loopback cách ly, mặc định mqtt://127.0.0.1:28870
 //   TOPIC_PREFIX   gốc topic, mặc định iot-flood-monitor/group03
 //   DEVICE_ID      mã thiết bị, mặc định esp32-01
 //   DEVICE_PASSWD  mật khẩu gửi trong auth/request, mặc định flood-demo-2026
@@ -13,7 +13,7 @@
 import mqtt from "mqtt";
 
 const cfg = {
-  url: process.env.MQTT_URL || "mqtt://broker.hivemq.com:1883",
+  url: process.env.MQTT_URL || "mqtt://127.0.0.1:28870",
   prefix: process.env.TOPIC_PREFIX || "iot-flood-monitor/group03",
   id: process.env.DEVICE_ID || "esp32-01",
   passwd: process.env.DEVICE_PASSWD ?? "flood-demo-2026",
@@ -21,6 +21,8 @@ const cfg = {
   duration: Number(process.env.SIM_DURATION_S) || 0,
   lwt: process.env.SIM_LWT !== "0",
 };
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(cfg.url).hostname))
+  throw new Error('Thiết bị giả chỉ được chạy trên broker loopback cách ly.');
 // Chu kỳ giống firmware (include/config.h).
 const COLLECT_INTERVAL_MS = 2000, KEEPALIVE_INTERVAL_MS = 10000, AUTH_RETRY_MS = 5000;
 const LOW_THRESHOLD = 40, HIGH_THRESHOLD = 70;

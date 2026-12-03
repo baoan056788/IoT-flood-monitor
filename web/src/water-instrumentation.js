@@ -1,5 +1,5 @@
 import * as T from "three";
-import { WATER, levelToHeight, flowVisible } from "./water-model.js";
+import { WATER, waterSurfaceHeight, flowVisible } from "./water-model.js";
 export function createWaterInstrumentation(scene, host) {
   const group = new T.Group();
   scene.add(group);
@@ -22,21 +22,20 @@ export function createWaterInstrumentation(scene, host) {
   box(1.4, 0.08, 0.08, 4, 0.07, 2.1, "#455a61");
   const gaugeX = 3.45,
     gaugeZ = 3.32;
-  box(0.2, 1.28, 0.06, gaugeX, 0.04, gaugeZ, "#e1e8e7");
-  const tickPositions = [];
+  const gaugeBack = box(0.2, 1, 0.06, gaugeX, 0.04, gaugeZ, "#e1e8e7");
+  const gaugeMarks = [];
   for (let p = 0; p <= 100; p += 10) {
-    const y = levelToHeight(p);
     const color = p >= 70 ? "#ca624b" : p >= 40 ? "#c8a252" : "#37998e";
-    box(
+    const mesh = box(
       p % 20 === 0 ? 0.19 : 0.11,
       0.012,
       0.025,
       gaugeX,
-      y,
+      0,
       gaugeZ + 0.045,
       color,
     );
-    tickPositions.push({ percent: p, y });
+    gaugeMarks.push({ percent: p, mesh });
   }
   function label(text, color) {
     const c = document.createElement("canvas");
@@ -62,21 +61,18 @@ export function createWaterInstrumentation(scene, host) {
     [40, "40% · OFF", "#a37729"],
     [70, "70% · ON", "#b64f3e"],
     [100, "100%", "#b64f3e"],
-  ])
-    label(text, color).position.set(
-      gaugeX - 0.58,
-      levelToHeight(p),
-      gaugeZ + 0.07,
-    );
+  ]) {
+    const mesh = label(text, color);
+    mesh.position.set(gaugeX - 0.58, 0, gaugeZ + 0.07);
+    gaugeMarks.push({ percent: p, mesh });
+  }
   const marker = box(0.3, 0.045, 0.06, gaugeX, 0.04, gaugeZ + 0.1, "#269c94");
   const readout = document.createElement("div");
   readout.className = "sensor-readout";
   host.append(readout);
-  const overlay=document.createElement("div");overlay.className="gauge-overlay";overlay.innerHTML=`<b>SIMULATED · Water Sensor</b><div class="gauge-track"><span style="top:0">100%</span><span style="top:30%">70% · ON</span><span style="top:60%">40% · OFF</span><span style="top:100%">0%</span><i></i></div><small>Gauge theo hành trình cảm biến</small>`;host.append(overlay);
+  const overlay=document.createElement("div");overlay.className="gauge-overlay";overlay.innerHTML=`<b>SIMULATED · Water Sensor</b><div class="gauge-track"><span style="top:0">100%</span><span style="top:30%">70% · ON</span><span style="top:60%">40% · OFF</span><span style="top:100%">0%</span><i></i></div><small></small>`;host.append(overlay);
   const note = document.createElement("div");
   note.className = "gauge-note";
-  note.textContent =
-    "SIMULATED geometry · 40%: dưới sàn 0,12 m · 70%: trên sàn 0,24 m";
   host.append(note);
   const pitWater = new T.Mesh(
     new T.BoxGeometry(1.2, 1, 1.2),
@@ -106,15 +102,30 @@ export function createWaterInstrumentation(scene, host) {
     splash.push(m);
   }
   let prev = null;
+  let previousSource;
+  const metres = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return {
-    tickPositions,
-    update(s, camera) {
+    update(s, camera, explain) {
       const level = s.waterLevel;
       overlay.hidden=level==null;overlay.querySelector("i").style.top=`${100-(level??0)}%`;overlay.querySelector("b").textContent=`${s.source} · ${level?.toFixed(1)??"—"}%`;
-      const h = levelToHeight(level);
+      if (s.source !== previousSource) {
+        const top = waterSurfaceHeight(100, s.source);
+        gaugeBack.scale.y = top - WATER.bottom + 0.08;
+        gaugeBack.position.y = (top + WATER.bottom) / 2;
+        for (const { percent, mesh } of gaugeMarks) mesh.position.y = waterSurfaceHeight(percent, s.source);
+        overlay.querySelector("small").textContent = s.source === "DEMO" ? "Thang ngập chuẩn hóa" : "Phần trăm cảm biến";
+        previousSource = s.source;
+        prev = null;
+      }
+      const h = waterSurfaceHeight(level, s.source);
+      note.textContent = s.source === "DEMO"
+        ? `DEMO · ${level <= 0 ? "Khô" : h <= WATER.floor ? "Nước trong hố thu" : "Trên sàn " + metres.format(h - WATER.floor) + " m"} · 100% = ${metres.format(waterSurfaceHeight(100, "DEMO") - WATER.floor)} m trên sàn`
+        : "LIVE · % từ ESP32. Chiều cao 3D chỉ minh họa, chưa hiệu chuẩn.";
       const flow = flowVisible(s),
         t = s.simulationTime || 0;
-      marker.visible = level != null;
+      gaugeBack.visible = explain;
+      for (const { mesh } of gaugeMarks) mesh.visible = explain;
+      marker.visible = explain && level != null;
       marker.position.y = h;
       marker.material.color.set(
         level >= 70 ? "#cb614b" : level >= 40 ? "#c39a43" : "#269c94",
@@ -127,7 +138,10 @@ export function createWaterInstrumentation(scene, host) {
       readout.hidden = level == null || p.z > 1;
       readout.style.left = `${(p.x * 0.5 + 0.5) * host.clientWidth}px`;
       readout.style.top = `${(-p.y * 0.5 + 0.5) * host.clientHeight}px`;
-      readout.textContent = `${s.source} · ${level?.toFixed(1) ?? "—"}% ${prev == null ? "" : level > prev ? "↑" : level < prev ? "↓" : "→"}`;
+      const readoutText = explain
+        ? `${s.source} · ${level?.toFixed(1) ?? "—"}% ${prev == null ? "" : level > prev ? "↑" : level < prev ? "↓" : "→"}`
+        : `Mực nước · ${level?.toFixed(1) ?? "—"}%`;
+      if (readout.textContent !== readoutText) readout.textContent = readoutText;
       if (level != null) prev = level;
       intake.forEach((m, i) => {
         m.visible = flow;

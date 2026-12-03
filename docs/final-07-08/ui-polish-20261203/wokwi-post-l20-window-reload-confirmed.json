@@ -1,0 +1,13 @@
+{
+  "at": "2026-12-03T16:07:24.259Z",
+  "statusCount": 3,
+  "onlineCount": 0,
+  "freshTelemetry": 0,
+  "latest": null,
+  "suback": true,
+  "status": {
+    "online": false,
+    "auth": "PASS",
+    "at": "2026-12-03T16:07:37.898Z"
+  }
+}

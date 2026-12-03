@@ -2,6 +2,16 @@
 # legacy line endings. Do not let core.autocrlf invalidate recorded hashes.
 web/** -text
 docs/** text eol=lf
+# Generated Node-RED function strings must compare identically on Windows/Linux.
+node-red/functions/** text eol=lf
+node-red/tools/** text eol=lf
+node-red/tests/** text eol=lf
+node-red/services/** text eol=lf
+node-red/flows.json text eol=lf
+platformio.ini text eol=lf
+include/** text eol=lf
+src/** text eol=lf
+tests/** text eol=lf
 
 # Keep original EOF blank lines in frozen files; still check trailing spaces,
 # indentation errors and CRLF correctly. Raw QA output is evidence, not lint input.

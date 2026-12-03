@@ -1,0 +1,14 @@
+{
+  "at": "2026-12-03T14:37:48.665Z",
+  "checks": {
+    "initialCount": 1,
+    "foreignOriginRejected": true,
+    "toggleWithoutRestart": true,
+    "emptyWithoutRestart": true,
+    "restored": true,
+    "persisted": true,
+    "revision": 4,
+    "reloadedAfterNodeRedRestart": true
+  },
+  "note": "No arbitrary messages, test destinations or sensor events generated. Addresses and token omitted."
+}

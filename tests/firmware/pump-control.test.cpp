@@ -6,6 +6,11 @@ int main() {
     using S = AutoStrategy;
     assert(!pumpOutput(0, 0, true, false, false, S::DRAIN));
     assert(pumpOutput(1, 0, false, false, false, S::DRAIN));
+    for (int raw=0;raw<=4095;raw++) {
+        assert(pumpOutput(raw,raw*100.0f/4095,false,false,false,S::DRAIN)==(raw>0));
+        assert(pumpOutput(raw,raw*100.0f/4095,true,true,false,S::DRAIN)==false);
+        assert(pumpOutput(raw,raw*100.0f/4095,false,true,true,S::HYSTERESIS)==true);
+    }
     for (int percent : {100, 70, 40, 10, 5, 1}) {
         assert(pumpOutput(42, static_cast<float>(percent), false, false, false, S::DRAIN));
     }

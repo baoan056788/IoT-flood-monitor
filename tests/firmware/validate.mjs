@@ -1,0 +1,21 @@
+// Static contract/hardware checks complement PlatformIO and native C++ tests.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
+const config=read('include/config.h'), firmware=read('src/main.cpp'), controller=read('include/pump-control.h');
+let checks=0;const check=(fn)=>{fn();checks++;};
+for(const [pin,n] of [['WATER_PIN',34],['RAIN_PIN',27],['PUMP_PIN',26],['MODE_PIN',25]])check(()=>assert.match(config,new RegExp(`\\b${pin} = ${n};`)));
+for(const [threshold,n]of [['LOW_THRESHOLD',40],['HIGH_THRESHOLD',70]])check(()=>assert.match(controller,new RegExp(`${threshold} = ${n}\\.0f;`)));
+check(()=>assert.match(controller,/if \(manual\) return manualCommand;/));
+check(()=>assert.match(controller,/strategy == AutoStrategy::DRAIN\) return raw > 0;/));
+check(()=>assert.match(firmware,/pumpOutput\(raw, water, previous, manual, next.manualPumpCommand, next.autoStrategy\)/));
+check(()=>assert.match(firmware,/digitalWrite\(PUMP_PIN, next.pumpOn \? HIGH : LOW\)/));
+check(()=>assert.match(firmware,/AutoStrategy::HYSTERESIS/));
+check(()=>assert.match(config,/TOPIC_PREFIX = "iot-flood-monitor\/group03"/));
+check(()=>assert.match(read('platformio.ini'),/IOT_MQTT_SERVER=\\"host\.wokwi\.internal\\"/));
+check(()=>assert.match(read('platformio.ini'),/IOT_MQTT_PORT=28870/));
+check(()=>assert.match(read('wokwi.toml'),/esp32dev_qa\/firmware\.bin/));
+check(()=>assert.match(read('wokwi.toml'),/esp32dev_qa\/firmware\.elf/));
+const diagram=JSON.parse(read('diagram.json'));
+for(const [gpio,part] of [[34,'pot1:SIG'],[27,'rain1:2'],[25,'mode1:2'],[26,'led1:A']])check(()=>assert.ok(diagram.connections.some(c=>c.includes(`esp:${gpio}`)&&c.includes(part))));
+console.log(JSON.stringify({result:'PASS',staticChecks:checks,limitation:'Static configuration checks do not execute ESP32 firmware or verify hardware.'},null,2));

@@ -7,8 +7,8 @@ import mqtt from "mqtt";
 export const TOPIC_PREFIX = "iot-flood-monitor/group03";
 // Thiết bị mà dashboard theo dõi.
 export const DEVICE_ID = "esp32-01";
-// Endpoint MQTT-over-WebSocket (TLS) của HiveMQ public; browser không dùng được TCP 1883.
-export const DEFAULT_ENDPOINT = "wss://broker.hivemq.com:8884/mqtt";
+// Safe default for QA. Public WSS remains explicitly configurable, never a fallback.
+export const DEFAULT_ENDPOINT = "ws://127.0.0.1:28871/mqtt";
 const BASE = `${TOPIC_PREFIX}/${DEVICE_ID}`;
 export const APP = Object.freeze({
   telemetry: `${BASE}/app/telemetry`,          // Node-RED → web: collect đã kiểm tra
@@ -218,6 +218,8 @@ export class LiveAdapter {
       systemStatus: st ? (st.auth === "PASS" && st.online ? "ONLINE" : "OFFLINE") : null,
       auth: st?.auth ?? null,
       pumpOutflow: null, // không có cảm biến lưu lượng
+      // Visual pumping only; never a measured flow and never changes waterLevel.
+      flowIllustrative: t?.pump === true && t?.water > 0,
       simulationTime: animationSeconds, // đồng hồ hình ảnh, không tích phân nước
     };
   }

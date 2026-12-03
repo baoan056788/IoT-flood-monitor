@@ -6,7 +6,7 @@ export const FLOW = Object.freeze({ maxRainInflow: 8, pumpCapacity: 4 });
 export const SCENARIOS = Object.freeze({
   hysteresis: { start: 10, strategy: "HYSTERESIS", rain: 80, stopRainAt: 70, finish: 40 },
   drain: { start: 0, strategy: "DRAIN", rain: 75, stopRainAt: 10, finish: 0 },
-  storm: { start: 0, strategy: "DRAIN", rain: 100, stopRainAt: 75, finish: 0 },
+  storm: { start: 0, strategy: "DRAIN", rain: 100, stopRainAt: 100, holdAtPeak: 3, finish: 0 },
 });
 const intakeLevel = volumeToLevel(RESIDUAL);
 const precision = 1e10;
@@ -33,6 +33,8 @@ export class Simulation {
       rainIntensity: scenario.rain / 100,
       inflowRate: 0,
       pumpOutflow: 0,
+      overflowRate: 0,
+      overflowTotal: 0,
       levelTrend: 0,
       pumpState: false,
       ledState: false,
@@ -44,6 +46,7 @@ export class Simulation {
       simulationStatus: "ready",
       scenario: false,
       stage: 0,
+      peakReachedAt: null,
       accumulator: 0,
       history: [],
       events: [],
@@ -67,8 +70,14 @@ export class Simulation {
   }
   setLevel(level) {
     this.level = roundLevel(Number(level));
+    this.levelTrend = 0;
     this.control();
     this.updateFlows();
+    if (this.history.at(-1)?.time === this.simulationTime) {
+      this.history.at(-1).level = this.level;
+    } else {
+      this.sample();
+    }
   }
   record(topic, payload) {
     this.events.unshift({ time: this.simulationTime, topic, payload });
@@ -91,6 +100,11 @@ export class Simulation {
       ? (this.autoStrategy === "DRAIN" ? 0 : 40)
       : intakeLevel;
     this.pumpOutflow = actualOutflow(this.pumpState, this.level, this.inflowRate, DT, FLOW.pumpCapacity, floor);
+    this.overflowRate = this.excessWater() / DT;
+  }
+  excessWater() {
+    const remainingCapacity = 100 - this.level;
+    return Math.max(0, (this.inflowRate - this.pumpOutflow) * DT - remainingCapacity);
   }
   start(scenarioName = "hysteresis") {
     this.reset(scenarioName);
@@ -122,15 +136,20 @@ export class Simulation {
       this.record("sensor/rain", String(this.rainPercent));
     }
     if (this.scenario && this.stage === 2 && this.level >= scenario.stopRainAt) {
-      this.stage = 3;
-      this.setRain(0);
-      this.record("scenario", "Tạnh mưa · tiếp tục thoát nước");
+      this.peakReachedAt ??= this.simulationTime;
+      if (this.simulationTime - this.peakReachedAt + 1e-9 >= (scenario.holdAtPeak ?? 0)) {
+        this.stage = 3;
+        this.setRain(0);
+        this.record("scenario", "Tạnh mưa · tiếp tục thoát nước");
+      }
     }
 
     this.control();
     this.updateFlows();
     const previous = this.level;
-    this.level = roundLevel(previous + (this.inflowRate - this.pumpOutflow) * DT);
+    const excess = this.excessWater();
+    this.overflowTotal += excess;
+    this.level = roundLevel(previous + (this.inflowRate - this.pumpOutflow) * DT - excess);
     this.levelTrend = (this.level - previous) / DT;
     this.control();
     if (!this.pumpState) this.pumpOutflow = 0;
