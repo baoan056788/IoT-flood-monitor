@@ -4,7 +4,9 @@ Nền tảng thông báo chính thức theo quyết định mới: **Email qua G
 
 ## Kiến trúc và sự kiện
 
-Wokwi ESP32 thật → broker QA loopback → Node-RED Collect kiểm tra session/key/range/heartbeat → wire nội bộ → shared notification events → Nodemailer → Gmail SMTP → hộp thư người nhận. Không thêm topic MQTT, không sửa firmware/GPIO/diagram. Không subscribe app/telemetry để phát email, không gửi từ DEMO. Nhánh dashboard notices vẫn giữ nguyên.
+LIVE đi từ ESP32/Wokwi qua broker QA và Node-RED Collect đã xác thực, rồi dùng Nodemailer và Gmail SMTP. DEMO dùng endpoint HTTP local riêng và có trạng thái phát hiện sự kiện độc lập với LIVE.
+
+Trong card **Thông báo Email**, bật **Gửi Email khi chạy DEMO** và bấm **Lưu cấu hình**. Tùy chọn mặc định tắt, dùng chung danh sách người nhận và chỉ có hiệu lực khi công tắc **Bật thông báo Email** cũng bật. Full Auto, Guided và chạy tự do phát sự kiện theo trạng thái mô phỏng. Thư mang tiền tố `[DEMO]`. Mô phỏng gửi ảnh chụp trạng thái theo chuyển đổi sự kiện, không phát MQTT. Node-RED chống phát lại theo phiên và giới hạn DEMO tối đa 10 lần đưa thư vào hàng đợi mỗi 60 giây.
 
 | ID | Sự kiện | Điều kiện |
 |---|---|---|

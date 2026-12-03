@@ -12,6 +12,7 @@ function normalizeEmail(value){
 }
 function validateSettings(input){
  if(!input||typeof input.enabled!=='boolean'||!Array.isArray(input.recipients))throw new SettingsError('INVALID_SETTINGS','Cần trạng thái bật/tắt và danh sách người nhận.');
+ if(input.demoEnabled!==undefined&&typeof input.demoEnabled!=='boolean')throw new SettingsError('INVALID_SETTINGS','Trạng thái gửi Email DEMO không hợp lệ.');
  if(input.recipients.length>10)throw new SettingsError('RECIPIENT_LIMIT','Tối đa 10 người nhận.');
  const emails=new Set(),ids=new Set();
  const recipients=input.recipients.map(row=>{
@@ -21,10 +22,11 @@ function validateSettings(input){
   if(emails.has(email))throw new SettingsError('DUPLICATE_EMAIL','Địa chỉ email đã có trong danh sách.');
   emails.add(email);ids.add(id);return {id,email};
  });
- return {enabled:input.enabled,recipients};
+ return {enabled:input.enabled,demoEnabled:input.demoEnabled??false,recipients};
 }
 function createSettingsStore({file,initialEmail='',initialEnabled=false}={}){
- const marker=file+'.initialized';let current={version:1,revision:0,enabled:false,recipients:[]},storageError=null;
+ const empty={version:1,revision:0,enabled:false,demoEnabled:false,recipients:[]};
+ const marker=file+'.initialized';let current=empty,storageError=null;
  const copy=()=>JSON.parse(JSON.stringify({...current,storageError}));
  function atomic(value){const temp=file+'.tmp-'+crypto.randomUUID();try{fs.writeFileSync(temp,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600});fs.renameSync(temp,file);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}}
  try{
@@ -41,10 +43,10 @@ function createSettingsStore({file,initialEmail='',initialEnabled=false}={}){
    const recipients=initialEmail?[{id:crypto.randomUUID(),email:normalizeEmail(initialEmail)}]:[];
    const value={version:1,revision:1,...validateSettings({enabled:initialEnabled,recipients})};atomic(value);current=value;
   }
- }catch{storageError='INVALID_SETTINGS';current={version:1,revision:0,enabled:false,recipients:[]};}
+ }catch{storageError='INVALID_SETTINGS';current=empty;}
  return {snapshot:copy,save(input){
   if(!Number.isSafeInteger(input?.revision)||input.revision!==current.revision)throw new SettingsError('REVISION_CONFLICT','Cấu hình đã thay đổi. Tải lại trước khi lưu.',409);
-  const value={version:1,revision:current.revision+1,...validateSettings(input)};
+  const value={version:1,revision:current.revision+1,...validateSettings({demoEnabled:current.demoEnabled,...input})};
   try{atomic(value);}catch{throw new SettingsError('WRITE_FAILED','Không lưu được cấu hình. Danh sách trước đó được giữ nguyên.',500);}
   current=value;storageError=null;return copy();
  }};

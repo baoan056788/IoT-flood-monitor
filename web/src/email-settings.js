@@ -8,7 +8,7 @@ const states = {
   CONFIG_ERROR: "Lỗi đọc cấu hình đã lưu. Email đang bị ngừng gửi.",
 };
 
-export function mountEmailSettings(container, { refreshIcons = () => {} } = {}) {
+export function mountEmailSettings(container, { refreshIcons = () => {}, onSettings = () => {} } = {}) {
   const panel = document.createElement("section");
   panel.className = "card email-settings";
   panel.innerHTML = `
@@ -17,6 +17,7 @@ export function mountEmailSettings(container, { refreshIcons = () => {} } = {}) 
       <p data-status role="status">Thông báo LIVE</p>
       <fieldset disabled>
         <label class="email-switch">Bật thông báo Email <input data-enabled type="checkbox" role="switch"></label>
+        <label class="email-switch">Gửi Email khi chạy DEMO <input data-demo-enabled type="checkbox" role="switch"></label>
         <ul data-recipients></ul>
         <div class="email-settings-row"><input id="new-notification-email" aria-label="Địa chỉ email người nhận" placeholder="Nhập email người nhận" type="email" maxlength="254" autocomplete="off">
         <button type="button" data-add>Thêm</button><button type="button" data-cancel hidden>Hủy sửa</button></div>
@@ -29,6 +30,7 @@ export function mountEmailSettings(container, { refreshIcons = () => {} } = {}) 
   container.append(panel);
   const get = selector => panel.querySelector(selector);
   const fields = get("fieldset"), enabled = get("[data-enabled]"), input = get("input[type=email]");
+  const demoEnabled = get("[data-demo-enabled]");
   const message = get("[data-message]"), save = get("[data-save]"), add = get("[data-add]"), cancel = get("[data-cancel]");
   let saved, draft, editing = null, busy = false;
 
@@ -41,14 +43,16 @@ export function mountEmailSettings(container, { refreshIcons = () => {} } = {}) 
     return result;
   }
 
-  const dirty = () => !!draft && JSON.stringify(draft) !== JSON.stringify({ enabled: saved.enabled, recipients: saved.recipients });
+  const editable = result => ({ enabled: result.enabled, demoEnabled: result.demoEnabled === true, recipients: result.recipients.map(row => ({ ...row })) });
+  const dirty = () => !!draft && JSON.stringify(draft) !== JSON.stringify(editable(saved));
   function render() {
     fields.disabled = busy || !draft;
     get("[data-reload]").disabled = busy;
     save.disabled = busy || !dirty() || editing !== null;
     if (!draft) return;
-    get("[data-status]").textContent = "Thông báo LIVE · " + (states[saved.service.state] || saved.service.state);
+    get("[data-status]").textContent = (saved.demoEnabled ? "LIVE + DEMO" : "Thông báo LIVE") + " · " + (states[saved.service.state] || saved.service.state);
     enabled.checked = draft.enabled;
+    demoEnabled.checked = draft.demoEnabled;
     get("[data-count]").textContent = `${draft.recipients.length}/10 người nhận`;
     add.disabled = editing === null && draft.recipients.length >= 10;
     add.textContent = editing === null ? "Thêm" : "Áp dụng sửa";
@@ -92,7 +96,8 @@ export function mountEmailSettings(container, { refreshIcons = () => {} } = {}) 
   function resetEditor() { editing = null; input.value = ""; input.setCustomValidity(""); get("[data-input-error]").textContent = ""; }
   function accept(result) {
     saved = result;
-    draft = { enabled: result.enabled, recipients: result.recipients.map(row => ({ ...row })) };
+    draft = editable(result);
+    onSettings(result);
     const items = result.events.map(event => {
       const item = document.createElement("li");
       item.textContent = event;
@@ -110,6 +115,7 @@ export function mountEmailSettings(container, { refreshIcons = () => {} } = {}) 
   }
   get("[data-reload]").onclick = load;
   enabled.onchange = () => { draft.enabled = enabled.checked; message.textContent = "Thay đổi chưa lưu."; render(); };
+  demoEnabled.onchange = () => { draft.demoEnabled = demoEnabled.checked; message.textContent = "Thay đổi chưa lưu."; render(); };
   input.oninput = () => { input.setCustomValidity(""); get("[data-input-error]").textContent = ""; };
   input.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); if (!add.disabled) add.click(); } };
   cancel.onclick = () => { resetEditor(); render(); };

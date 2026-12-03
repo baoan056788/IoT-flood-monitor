@@ -1,5 +1,6 @@
 const {createEventService}=require('./notification-events.cjs');
 const {emailTemplate,TITLE}=require('./email-template.cjs');
+const {createDemoNotifications}=require('./demo-notifications.cjs');
 function emailConfig(env=process.env,{requireRecipient=true}={}){
  const address=v=>typeof v==='string'&&/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(v);
  const user=env.SMTP_USER||'',from=env.EMAIL_FROM||user,to=env.EMAIL_TO||'',password=(env.SMTP_APP_PASSWORD||'').replace(/\s/g,'');
@@ -22,6 +23,7 @@ function createEmailService({env=process.env,createTransport,now=Date.now,deadli
   const state=current();
   if(state.storageError)return {skipped:'CONFIG_ERROR'};
   if(!state.enabled)return {skipped:'DISABLED'};
+  if(p.source==='DEMO'&&(!state.demoEnabled||p.revision!==state.revision))return {skipped:'DEMO_DISABLED_OR_CHANGED'};
   if(!state.recipients.length)return {skipped:'NO_RECIPIENTS'};
   const recipients=state.recipients.map(r=>r.email);
   const content=emailTemplate(events,p);
@@ -30,10 +32,11 @@ function createEmailService({env=process.env,createTransport,now=Date.now,deadli
   const result=await withDeadline(()=>transport.sendMail({from:{name:TITLE,address:config.from},...destination,...content}),transport,deadlineMs);
   if(!Array.isArray(result.accepted)||!recipients.every(address=>result.accepted.some(a=>String(a).toLowerCase()===address.toLowerCase()))||result.rejected?.length){const e=new Error('SMTP recipient rejected');e.code='EREJECTED';throw e;}
   const messageId=typeof result.messageId==='string'?require('node:crypto').createHash('sha256').update(result.messageId).digest('hex').slice(0,20):null;
-  receipts.push({acceptedAt:new Date(now()).toISOString(),receivedAt:p.receivedAt,messageId,recipientCount:recipients.length,events:[...events],water:p.water,rain:p.rain??null,pump:p.pump,mode:p.mode,autoStrategy:p.autoStrategy??null});
+  receipts.push({source:p.source,acceptedAt:new Date(now()).toISOString(),receivedAt:p.receivedAt,messageId,recipientCount:recipients.length,events:[...events],water:p.water,rain:p.rain??null,pump:p.pump,mode:p.mode,autoStrategy:p.autoStrategy??null});
   if(receipts.length>20)receipts.shift();
   return {messageId};
  }});
- return {...service,status(){const state=current();return {...service.status(),transportConfigured,deliveryState:deliveryState(),enabled:state.enabled,recipientCount:state.recipients.length,storageError:state.storageError,receipts:[...receipts]};}};
+ const demo=createDemoNotifications({now,current,deliveryState,enqueue:service.enqueue});
+ return {observe:service.observe,observeDemo:demo,settled:service.settled,status(){const state=current();return {...service.status(),demo:service.demoStatus(),transportConfigured,deliveryState:deliveryState(),enabled:state.enabled,demoEnabled:state.demoEnabled??false,recipientCount:state.recipients.length,storageError:state.storageError,receipts:[...receipts]};}};
 }
 module.exports={createEmailService,emailConfig,withDeadline};
