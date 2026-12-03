@@ -198,3 +198,31 @@ test("TOPIC_PREFIX, DEVICE_ID và mật khẩu demo khớp giữa firmware, Node
   assert.match(settings, new RegExp(`DEVICE_ID: "${id}"`));
   assert.match(settings, new RegExp(`DEVICE_PASSWD: "${passwd}"`));
 });
+
+test("strategy: valid authenticated AUTO request waits for a matching firmware ACK", () => {
+  const rt = runtime();
+  const key = online(rt);
+  assert.equal(rt.send("app/control/request", "control-request", { reqId: "r", cmd: "SET_STRATEGY", autoStrategy: "DRAIN" })[0].payload.reason, "MANUAL_MODE");
+  rt.send("collect","collect",reading(key,{mode:"AUTO"}));
+  assert.equal(rt.send("app/control/request", "control-request", { reqId: "r", cmd: "SET_STRATEGY", autoStrategy: "DRAIN" })[0].payload.reason, "UNSUPPORTED_STRATEGY");
+  rt.send("collect","collect",reading(key,{mode:"AUTO",autoStrategy:"HYSTERESIS"}));
+  const messages=rt.send("app/control/request","control-request",{reqId:"r",cmd:"SET_STRATEGY",autoStrategy:"DRAIN"});
+  const {cmdId}=find(messages,"/control").payload;
+  assert.equal(find(messages,"app/control/result").payload.status,"SENT");
+  assert.deepEqual(rt.send("control/ack","control-ack",{id:"esp32-01",key,cmdId,applied:true,autoStrategy:"HYSTERESIS"}),[]);
+  assert.deepEqual(rt.send("control/ack","control-ack",{id:"esp32-01",key:"wrong",cmdId,applied:true,autoStrategy:"DRAIN"}),[]);
+  const [ack]=rt.send("control/ack","control-ack",{id:"esp32-01",key,cmdId,applied:true,autoStrategy:"DRAIN"});
+  assert.deepEqual(ack.payload,{reqId:"r",cmdId,status:"APPLIED",autoStrategy:"DRAIN"});
+  const [collect]=rt.send("collect","collect",reading(key,{mode:"AUTO",autoStrategy:"DRAIN"}));
+  assert.equal(collect.payload.autoStrategy,"DRAIN");
+  assert.equal(collect.payload.key,undefined);
+});
+
+test("strategy: reject invalid strategy, unauthenticated device and malformed telemetry", () => {
+  const rt=runtime();
+  const request=(autoStrategy)=>rt.send("app/control/request","control-request",{reqId:"r",cmd:"SET_STRATEGY",autoStrategy})[0].payload.reason;
+  assert.equal(request("INVALID"),"BAD_STRATEGY");
+  assert.equal(request("DRAIN"),"NOT_AUTHENTICATED");
+  const key=online(rt);
+  assert.deepEqual(rt.send("collect","collect",reading(key,{autoStrategy:"INVALID"})),[]);
+});

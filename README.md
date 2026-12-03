@@ -1,5 +1,11 @@
 # Smart Basement Flood Warning & Auto Pump
 
+## Nghiệm thu Auto Drain và mưa thay đổi
+
+Bản firmware giữ GPIO25 làm công tắc AUTO/MANUAL và khởi động với HYSTERESIS 70%/40%. Trong AUTO, tùy chọn DRAIN bật bơm ngay khi ADC thô lớn hơn 0 và tắt khi ADC bằng 0. Web LIVE chỉ xác nhận strategy theo collect của thiết bị. Web DEMO có năm preset mưa, thanh kéo 0–100%, Guided, Full Auto và chạy tự do. Mô hình nước dùng điểm phần trăm theo giây mô phỏng, không phải lưu lượng đo từ bơm.
+
+Profile `esp32dev_qa` và `wokwi.toml` trong nhánh này dành cho broker loopback trên Windows. Xem [hướng dẫn QA, bảng MQTT và mô hình nước](docs/AUTO-DRAIN-AND-RAIN.md). Không dùng cấu hình broker công cộng của profile mặc định để chạy kiểm thử điều khiển.
+
 Hệ thống IoT mô phỏng **cảnh báo ngập tầng hầm và tự động điều khiển bơm**: **ESP32 (Wokwi) → MQTT broker → Node-RED → Web dashboard 3D**, tổ chức theo 4 tầng MQTT của mẫu *Design Example: Smart Hydroponic Farming* — **authentication, collect, control, keep_alive**.
 
 - Kiến trúc, contract topic và ý nghĩa từng thông số: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.

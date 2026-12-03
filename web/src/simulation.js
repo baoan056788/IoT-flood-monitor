@@ -58,7 +58,7 @@ export class Simulation {
     return levelToVolume(this.level);
   }
   get rainPercent() {
-    return this.rainEnabled ? clampLevel(this.rainIntensity * 100) : 0;
+    return this.rainEnabled ? roundLevel(this.rainIntensity * 100) : 0;
   }
   setRain(percent) {
     this.rainIntensity = clampLevel(Number(percent)) / 100;

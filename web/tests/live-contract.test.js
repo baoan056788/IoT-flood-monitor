@@ -195,3 +195,19 @@ test('synchronous transport failure cannot leave a phantom Connecting/ONLINE sta
   assert.equal(live.status, 'Connection failed');
   assert.equal(live.snapshot().systemStatus, null);
 });
+
+test('strategy request waits for ACK and only displays strategy from fresh telemetry', () => {
+  const h=harness(), c=h.connect();
+  h.ready(c,{mode:'AUTO',autoStrategy:'HYSTERESIS',water:20,pump:false},{mode:'AUTO'});
+  const reqId=h.live.sendControl('SET_STRATEGY','DRAIN');
+  assert.deepEqual(c.published.at(-1).payload,{reqId,cmd:'SET_STRATEGY',autoStrategy:'DRAIN'});
+  assert.equal(h.live.snapshot().autoStrategy,'HYSTERESIS');
+  h.send(c,APP.controlResult,JSON.stringify({reqId,status:'APPLIED',autoStrategy:'HYSTERESIS'}));
+  assert.equal(h.live.commands[0].status,'PENDING');
+  h.send(c,APP.controlResult,JSON.stringify({reqId,status:'APPLIED',autoStrategy:'DRAIN'}));
+  assert.equal(h.live.commands[0].status,'APPLIED');
+  assert.equal(h.live.snapshot().autoStrategy,'HYSTERESIS');
+  h.send(c,APP.telemetry,telemetry({mode:'AUTO',autoStrategy:'DRAIN',water:20,pump:true}));
+  assert.equal(h.live.snapshot().autoStrategy,'DRAIN');
+  assert.equal(h.live.snapshot().waterLevel,20);
+});
