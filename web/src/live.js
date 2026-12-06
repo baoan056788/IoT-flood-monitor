@@ -1,14 +1,12 @@
 import mqtt from "mqtt";
 import { sameThresholds, validThresholds } from "./hysteresis.js";
 
-// LIVE nói chuyện với Node-RED qua tầng ứng dụng (docs/ARCHITECTURE.md mục 4).
-// Web không cầm session key của thiết bị nên không đọc/ghi trực tiếp topic thiết bị.
+// LIVE chỉ trao đổi với Node-RED qua các topic ứng dụng, không dùng khóa ESP32.
 
 // Gốc topic. Phải trùng include/config.h (firmware) và node-red/tools/build-flows.mjs.
 export const TOPIC_PREFIX = "iot-flood-monitor/group03";
-// Thiết bị mà dashboard theo dõi.
 export const DEVICE_ID = "esp32-01";
-// Safe default for QA. Public WSS remains explicitly configurable, never a fallback.
+// Broker QA cách ly được chọn mặc định. WSS công khai chỉ dùng khi nhập rõ endpoint.
 export const DEFAULT_ENDPOINT = "ws://127.0.0.1:28871/mqtt";
 const BASE = `${TOPIC_PREFIX}/${DEVICE_ID}`;
 export const APP = Object.freeze({
@@ -17,12 +15,10 @@ export const APP = Object.freeze({
   controlRequest: `${BASE}/app/control/request`, // web → Node-RED: yêu cầu bật/tắt bơm
   controlResult: `${BASE}/app/control/result`,   // Node-RED → web: kết quả yêu cầu
 });
-// Các topic web subscribe.
 export const TOPICS = Object.freeze([APP.telemetry, APP.status, APP.controlResult]);
-// Telemetry/status cũ hơn mốc này (ms) bị coi là không còn hiệu lực. Collect gửi mỗi 2 s và
-// status mỗi 5 s, nên 10 s cho phép mất vài gói trước khi báo mất dữ liệu.
+// Collect mỗi 2 giây, status mỗi 5 giây. Quá 10 giây coi là cũ.
 export const FRESHNESS_MS = 10000;
-// Yêu cầu điều khiển không có kết quả nào sau mốc này (ms) thì báo NO_RESPONSE (Node-RED không chạy).
+// Không có phản hồi đúng hạn thì báo NO_RESPONSE.
 export const CONTROL_RESPONSE_MS = 8000;
 export const COMMANDS = Object.freeze(["PUMP_ON", "PUMP_OFF", "SET_STRATEGY", "SET_THRESHOLDS"]);
 export const STRATEGIES = Object.freeze(["HYSTERESIS", "DRAIN"]);
@@ -263,7 +259,7 @@ export class LiveAdapter {
       systemStatus: st ? (st.auth === "PASS" && st.online ? "ONLINE" : "OFFLINE") : null,
       auth: st?.auth ?? null,
       pumpOutflow: null, // không có cảm biến lưu lượng
-      // Visual pumping only; never a measured flow and never changes waterLevel.
+      // Hiệu ứng bơm chỉ minh họa. Telemetry vẫn là nguồn duy nhất của mực nước LIVE.
       flowIllustrative: t?.pump === true && t?.water > 0,
       simulationTime: animationSeconds, // đồng hồ hình ảnh, không tích phân nước
     };
@@ -273,7 +269,6 @@ export class LiveAdapter {
     const waiting = command.status === "PENDING" || command.status === "SENT";
     return waiting && this.now() - command.updatedAt >= CONTROL_RESPONSE_MS ? "NO_RESPONSE" : command.status;
   }
-  // null nếu được phép gửi lệnh, ngược lại mã lý do.
   controlBlocker(cmd = "PUMP_ON", autoStrategy) {
     if (!COMMANDS.includes(cmd)) return "BAD_CMD";
     if (this.status !== "Connected") return "NOT_CONNECTED";
@@ -307,6 +302,7 @@ export class LiveAdapter {
     const fields = cmd === "SET_THRESHOLDS" ? { thresholds: thresholdFields(autoStrategy) }
       : cmd === "SET_STRATEGY" ? { autoStrategy } : {};
     const payload = JSON.stringify({ reqId, cmd, ...fields });
+    // Gửi yêu cầu QoS 1 tới Node-RED. Phải đợi phản hồi cùng reqId để biết kết quả.
     this.client.publish(APP.controlRequest, payload, { qos: 1, retain: false });
     this.commands.unshift({ reqId, cmd, ...fields, status: "PENDING", reason: null, at, updatedAt: at });
     if (cmd === "SET_THRESHOLDS") this.thresholdRequest = this.commands[0];

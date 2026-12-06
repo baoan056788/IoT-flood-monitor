@@ -67,7 +67,6 @@ export function loadArchitecturalAssets(scene, house, renderer, status) {
       for (const o of meshes) {
         const old = o.material;
         if (o.name === "Basement_concrete" || o.name === "Terrain_soil") {
-          // Applied after material replacement below via mesh hook.
           o.userData.sumpCut = true;
         }
         const key = old.name.split(".")[0];

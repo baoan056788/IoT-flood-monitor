@@ -31,8 +31,10 @@ function createDemoNotifications({now,current,deliveryState,enqueue}){
     run.at=at;
     const p={source:'DEMO',revision:state.revision,water:s.water,rain:s.rain,pump:s.pump,
       mode:s.mode,autoStrategy:s.mode==='AUTO'?s.autoStrategy:null,receivedAt:new Date(at).toISOString()};
+    // Seq 0 chỉ tạo mốc cho lượt DEMO.
     const events=run.transitions.observe(p,at,{baseline:s.seq===0});
     if(!events.length)return {result:'NO_EVENT'};
+    // Giới hạn số tin DEMO trong cửa sổ một phút.
     while(attempts.length&&at-attempts[0]>=sendWindow)attempts.shift();
     if(attempts.length>=maxMessages)return {result:'RATE_LIMITED'};
     attempts.push(at);

@@ -33,6 +33,7 @@ function formatMessage(events,p){
   demo?'Thông báo từ mô phỏng.':events.includes('CẢNH BÁO NGẬP')?'Vui lòng kiểm tra tình trạng tầng hầm.':'',
  ].filter(Boolean).join('\n');
 }
+// Token xác thực Bot API, Chat ID chọn nơi nhận thông báo.
 function createTelegramService({
  enabled=false,demoEnabled=false,store,token='',chatId='',username='',deviceId='esp32-01',
  fetchImpl=globalThis.fetch,now=Date.now,wait=sleep,timeoutMs=8000,
@@ -53,6 +54,7 @@ function createTelegramService({
  const service=createEventService({configured,deviceId,now,skipReason:p=>deliveryState()!=='READY'?deliveryState():null,
   deliver:async(events,p)=>{
    const text=formatMessage(events,p);
+   // Kiểm tra lại quyền khi lấy mẫu từ hàng đợi để gửi HTTPS.
    for(let attempt=0;attempt<3;attempt++){
     const reason=blocked(p);
     if(reason)return {skipped:reason};
@@ -65,6 +67,7 @@ function createTelegramService({
      });
      try{body=await response.json();}catch{}
     }catch{
+     // Trạng thái gửi chưa rõ, tránh thử lại gây trùng.
      return {unknown:'NETWORK_OR_TIMEOUT'};
     }
     if(response.ok&&body?.ok===true&&Number.isInteger(body.result?.message_id))return {messageId:body.result.message_id};
@@ -79,7 +82,7 @@ function createTelegramService({
     }
     if([400,401,403].includes(status))return {failed:'HTTP_'+status};
     if(status>=500&&status<=599){
-     // Only retry an explicit rejection. A proxy error may hide a successful send.
+     // Chỉ thử lại khi Telegram xác nhận từ chối.
      if(body?.ok!==false)return {unknown:'SERVER_RESPONSE_UNKNOWN'};
      if(attempt<2){await wait(250*2**attempt);continue;}
      return {failed:'TELEGRAM_SERVER_ERROR'};

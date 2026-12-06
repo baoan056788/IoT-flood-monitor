@@ -1,10 +1,4 @@
-// Smart Basement Flood Monitor — firmware ESP32, kiến trúc 4 tầng MQTT.
-//
-// Hai FreeRTOS task:
-//   control task  đọc cảm biến, chạy hysteresis AUTO theo cấu hình hoặc lệnh MANUAL, xuất GPIO26.
-//                 Không đụng tới mạng nên bơm vẫn hoạt động khi mất Wi-Fi/MQTT/Node-RED.
-//   network task  Wi-Fi, MQTT và 4 tầng topic: authentication, collect, control, keep_alive.
-// Thông số: include/config.h. Contract MQTT: docs/ARCHITECTURE.md.
+// Điều khiển bơm trên ESP32 và trao đổi MQTT với Node-RED.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -15,15 +9,14 @@
 #include "config.h"
 #include "pump-control.h"
 
-// ===================== Trạng thái dùng chung giữa hai task =====================
-
+// Hai task dùng chung snapshot, một ô lệnh và một ô ACK.
 struct SharedState {
-    int rawAdc;               // giá trị ADC thô GPIO34 (0..4095)
-    float waterPercent;       // mực nước % = rawAdc * 100 / 4095
-    bool raining;             // true khi GPIO27 ở LOW
-    bool manualMode;          // true khi GPIO25 ở LOW (MANUAL)
-    bool pumpOn;              // trạng thái output GPIO26 hiện tại
-    bool manualPumpCommand;   // lệnh bơm cuối cùng nhận qua MQTT, dùng khi MANUAL
+    int rawAdc;
+    float waterPercent;
+    bool raining;
+    bool manualMode;
+    bool pumpOn;
+    bool manualPumpCommand;
     AutoStrategy autoStrategy;
     HysteresisThresholds thresholds;
 };
@@ -55,7 +48,7 @@ PumpCommand queuedCommand{};
 PumpAck completedCommand{};
 bool commandPending = false;
 bool ackPending = false;
-// Khóa ngắn bảo vệ `shared`; chỉ giữ trong vài lệnh gán, không gọi hàm chậm bên trong.
+// Dùng khóa khi sao chép dữ liệu. Nhả khóa trước I/O.
 portMUX_TYPE sharedMux = portMUX_INITIALIZER_UNLOCKED;
 
 SharedState readShared() {
@@ -65,13 +58,14 @@ SharedState readShared() {
     return copy;
 }
 
+// Ngưỡng cảnh báo cố định, độc lập với ngưỡng bơm.
 const char* waterStatus(float waterPercent) {
     if (waterPercent >= FLOOD_THRESHOLD) return "FLOOD";
     if (waterPercent <= SAFE_THRESHOLD) return "SAFE";
     return "WARNING";
 }
 
-// Một giá trị NVS chứa cả hai ngưỡng, tránh lưu nửa cấu hình.
+// Ghi hai ngưỡng cùng một khóa NVS khi cặp giá trị đổi.
 bool persistThresholds(HysteresisThresholds current, HysteresisThresholds requested) {
     if (current.pumpOnThreshold == requested.pumpOnThreshold &&
         current.pumpOffThreshold == requested.pumpOffThreshold) return true;
@@ -85,15 +79,14 @@ void addThresholds(JsonDocument& doc, HysteresisThresholds thresholds) {
     pair["pumpOffThreshold"] = thresholds.pumpOffThreshold;
 }
 
-// ===================== Control task =====================
-
+// Điều khiển GPIO26 mỗi 100 ms, kể cả khi mất mạng.
 void controlTask(void*) {
     TickType_t lastWake = xTaskGetTickCount();
     for (;;) {
-        int raw = analogRead(WATER_PIN);
-        float water = raw * 100.0f / ADC_MAX;
-        bool raining = digitalRead(RAIN_PIN) == LOW;
-        bool manual = digitalRead(MODE_PIN) == LOW;
+        int raw = analogRead(WATER_PIN);  // Đọc ADC 12 bit từ biến trở GPIO34.
+        float water = raw * 100.0f / ADC_MAX;  // Quy đổi 0–4095 sang 0–100%.
+        bool raining = digitalRead(RAIN_PIN) == LOW;  // GPIO27 LOW: có mưa.
+        bool manual = digitalRead(MODE_PIN) == LOW;  // GPIO25 HIGH: AUTO, LOW: MANUAL.
 
         portENTER_CRITICAL(&sharedMux);
         SharedState next = shared;
@@ -101,6 +94,7 @@ void controlTask(void*) {
         const PumpCommand command = queuedCommand;
         portEXIT_CRITICAL(&sharedMux);
 
+        // Luật đổi chiến lược và ngưỡng chỉ áp dụng trong AUTO.
         const char* rejection = nullptr;
         if (hasCommand) {
             if (command.type == CommandType::SET_STRATEGY) {
@@ -118,13 +112,14 @@ void controlTask(void*) {
             }
         }
 
+        // Hysteresis dùng trạng thái bơm từ vòng trước.
         const bool previous = next.pumpOn;
         next.rawAdc = raw;
         next.waterPercent = water;
         next.raining = raining;
         next.manualMode = manual;
         next.pumpOn = pumpOutput(raw, water, previous, manual, next.manualPumpCommand, next.autoStrategy, next.thresholds);
-        digitalWrite(PUMP_PIN, next.pumpOn ? HIGH : LOW);
+        digitalWrite(PUMP_PIN, next.pumpOn ? HIGH : LOW);  // GPIO26 HIGH bật LED, LOW tắt.
 
         portENTER_CRITICAL(&sharedMux);
         shared = next;
@@ -145,11 +140,9 @@ void controlTask(void*) {
                 : "Hysteresis";
             Serial.printf("Pump %s: %s (ADC %d)\n", next.pumpOn ? "ON" : "OFF", reason, raw);
         }
-        vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
+        vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));  // Chờ mốc 100 ms tiếp theo theo tick FreeRTOS.
     }
 }
-
-// ===================== Network task: MQTT 4 tầng =====================
 
 enum class AuthState { UNAUTH, PENDING, AUTHED };
 const char* authStateName(AuthState s) {
@@ -164,20 +157,18 @@ WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
 
 AuthState authState = AuthState::UNAUTH;
-char sessionKey[64] = "";   // key Node-RED cấp khi PASS; rỗng khi chưa auth
-char mqttClientId[48];      // client id MQTT, duy nhất mỗi lần khởi động
-uint32_t collectSeq = 0;    // trường "seq" của collect, tăng mỗi tin
+char sessionKey[64] = "";
+char mqttClientId[48];
+uint32_t collectSeq = 0;
 
-// Topic đầy đủ, ghép từ TOPIC_PREFIX/DEVICE_ID lúc khởi động.
 char topicAuthRequest[96];
 char topicAuthResult[96];
 char topicCollect[96];
 char topicControl[96];
 char topicControlAck[96];
 char topicKeepalive[96];
-char lwtPayload[64];        // payload LWT {"id":...,"status":"OFFLINE"}
+char lwtPayload[64];
 
-// Mốc millis() của lần làm gần nhất.
 unsigned long lastAuthRequest = 0;
 unsigned long lastCollect = 0;
 unsigned long lastKeepalive = 0;
@@ -185,8 +176,9 @@ unsigned long lastMqttAttempt = 0;
 unsigned long lastWifiAttempt = 0;
 unsigned long lastSerialPrint = 0;
 
-unsigned long elapsedSince(unsigned long since) { return millis() - since; }
+unsigned long elapsedSince(unsigned long since) { return millis() - since; }  // Phép trừ không dấu chịu được millis() quay vòng.
 
+// Ghép topic từ namespace và mã thiết bị.
 void buildTopics() {
     const char* base[] = {TOPIC_PREFIX, DEVICE_ID};
     snprintf(topicAuthRequest, sizeof(topicAuthRequest), "%s/%s/auth/request", base[0], base[1]);
@@ -198,7 +190,7 @@ void buildTopics() {
     snprintf(lwtPayload, sizeof(lwtPayload), "{\"id\":\"%s\",\"status\":\"OFFLINE\"}", DEVICE_ID);
 }
 
-// PubSubClient chỉ publish được QoS 0; không bao giờ retained.
+// PubSubClient phát JSON với QoS 0 và không retained.
 bool publishJson(const char* topic, const JsonDocument& doc) {
     char buffer[384];
     size_t length = serializeJson(doc, buffer, sizeof(buffer));
@@ -209,6 +201,7 @@ bool publishJson(const char* topic, const JsonDocument& doc) {
     return mqttClient.publish(topic, reinterpret_cast<const uint8_t*>(buffer), length, false);
 }
 
+// Hủy khóa và lệnh chờ của phiên MQTT cũ.
 void clearSession() {
     authState = AuthState::UNAUTH;
     sessionKey[0] = '\0';
@@ -219,7 +212,7 @@ void clearSession() {
     portEXIT_CRITICAL(&sharedMux);
 }
 
-// (1a) Gửi id + mật khẩu để xin session key.
+// Gửi định danh và thông tin xác thực qua auth/request.
 void sendAuthRequest() {
     JsonDocument doc;
     doc["id"] = DEVICE_ID;
@@ -231,16 +224,16 @@ void sendAuthRequest() {
     Serial.println(sent ? "MQTT TX auth/request" : "MQTT TX auth/request FAILED");
 }
 
-// (2a) Gửi dữ liệu cảm biến.
+// Gửi snapshot, khóa phiên và số thứ tự qua Collect.
 void sendCollect() {
     SharedState s = readShared();
     char water[12];
-    snprintf(water, sizeof(water), "%.2f", s.waterPercent);  // 2 chữ số thập phân
+    snprintf(water, sizeof(water), "%.2f", s.waterPercent);
     JsonDocument doc;
     doc["id"] = DEVICE_ID;
     doc["key"] = sessionKey;
     doc["seq"] = collectSeq++;
-    doc["water"] = serialized(water);
+    doc["water"] = serialized(water);  // Mức nước là số JSON, không phải chuỗi.
     doc["rain"] = s.raining;
     doc["pump"] = s.pumpOn;
     doc["mode"] = s.manualMode ? "MANUAL" : "AUTO";
@@ -252,7 +245,7 @@ void sendCollect() {
     lastCollect = millis();
 }
 
-// (4a) Báo còn sống.
+// Heartbeat ứng dụng báo ESP32 còn online cho Node-RED.
 void sendKeepalive() {
     JsonDocument doc;
     doc["id"] = DEVICE_ID;
@@ -262,7 +255,7 @@ void sendKeepalive() {
     lastKeepalive = millis();
 }
 
-// (1d) Kết quả auth từ Node-RED.
+// PASS kèm khóa hợp lệ mở phiên trao đổi dữ liệu.
 void handleAuthResult(const JsonDocument& doc) {
     const char* result = doc["result"] | "";
     const char* key = doc["key"] | "";
@@ -271,18 +264,17 @@ void handleAuthResult(const JsonDocument& doc) {
         strcpy(sessionKey, key);
         authState = AuthState::AUTHED;
         Serial.println("MQTT RX auth/result PASS");
-        sendKeepalive();  // để Node-RED báo ONLINE ngay
+        sendKeepalive();
         sendCollect();
         return;
     }
     clearSession();
     Serial.print("MQTT RX auth/result FAIL ");
     Serial.println(reason);
-    // Key hết hạn (vd Node-RED khởi động lại): auth lại ngay. Lỗi khác: chờ AUTH_RETRY_MS.
-    lastAuthRequest = strcmp(reason, "SESSION_EXPIRED") == 0 ? millis() - AUTH_RETRY_MS : millis();
+    lastAuthRequest = strcmp(reason, "SESSION_EXPIRED") == 0 ? millis() - AUTH_RETRY_MS : millis();  // Phiên hết hạn thì thử ngay, lỗi khác chờ.
 }
 
-// Task điều khiển xuất GPIO26 trước khi network task gửi ACK.
+// Gửi kết quả xử lý theo cmdId. Node-RED đối chiếu reqId của Web.
 void sendControlAck(const PumpAck& result) {
     JsonDocument ack;
     ack["id"] = DEVICE_ID;
@@ -297,6 +289,7 @@ void sendControlAck(const PumpAck& result) {
     Serial.printf("MQTT control ACK: %s\n", result.rejection ? result.rejection : "APPLIED");
 }
 
+// Sao chép ACK dưới khóa rồi mới gửi MQTT.
 void flushControlAck() {
     portENTER_CRITICAL(&sharedMux);
     const bool ready = ackPending;
@@ -308,6 +301,7 @@ void flushControlAck() {
     if (!result.rejection) sendCollect();
 }
 
+// Kiểm tra khóa phiên và tham số trước khi nhận lệnh.
 void handleControl(const JsonDocument& doc) {
     const char* key = doc["key"] | "";
     if (authState != AuthState::AUTHED || strcmp(key, sessionKey) != 0) {
@@ -344,6 +338,7 @@ void handleControl(const JsonDocument& doc) {
         rejection = "BAD_CMD";
     }
 
+    // Xử lý trùng cmdId và nhận lệnh khi ô chờ rảnh.
     portENTER_CRITICAL(&sharedMux);
     const SharedState current = shared;
     const bool duplicatePending = commandPending && strcmp(id, queuedCommand.id) == 0;
@@ -372,15 +367,14 @@ void handleControl(const JsonDocument& doc) {
     }
 }
 
+// Phân loại trước vì publish có thể ghi đè bộ đệm PubSubClient.
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
-    // So topic trước: topic và payload nằm trong bộ đệm của PubSubClient,
-    // sẽ bị ghi đè khi publish ack bên dưới.
     bool isAuthResult = strcmp(topic, topicAuthResult) == 0;
     bool isControl = strcmp(topic, topicControl) == 0;
     if (!isAuthResult && !isControl) return;
 
-    JsonDocument doc;  // const char* input → ArduinoJson sao chép chuỗi, an toàn sau khi bộ đệm đổi
-    DeserializationError error = deserializeJson(doc, reinterpret_cast<const char*>(payload), length);
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, reinterpret_cast<const char*>(payload), length);  // Đọc đúng chiều dài payload và sao chép chuỗi.
     if (error) {
         Serial.print("MQTT RX JSON lỗi: ");
         Serial.println(error.c_str());
@@ -390,11 +384,12 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     else handleControl(doc);
 }
 
+// Đăng ký topic nhận rồi xin phiên mới sau reconnect.
 void connectMqtt() {
     lastMqttAttempt = millis();
     Serial.println("Connecting to MQTT...");
-    // LWT: broker tự gửi lwtPayload vào topic keepalive nếu ESP32 mất kết nối đột ngột.
-    if (!mqttClient.connect(mqttClientId, topicKeepalive, 1, false, lwtPayload)) {
+    // Broker phát LWT khi ESP32 mất kết nối đột ngột.
+    if (!mqttClient.connect(mqttClientId, topicKeepalive, 1, false, lwtPayload)) {  // LWT QoS 1, không retained.
         Serial.print("MQTT connection FAILED, state ");
         Serial.println(mqttClient.state());
         return;
@@ -402,7 +397,7 @@ void connectMqtt() {
     Serial.println("MQTT connected");
     mqttClient.subscribe(topicAuthResult, 1);
     mqttClient.subscribe(topicControl, 1);
-    clearSession();  // phiên MQTT mới luôn auth lại
+    clearSession();
     sendAuthRequest();
 }
 
@@ -425,6 +420,7 @@ void printStatus() {
     lastSerialPrint = millis();
 }
 
+// Khôi phục Wi-Fi rồi MQTT, xử lý lệnh và gửi dữ liệu theo lịch.
 void networkTask(void*) {
     for (;;) {
         if (WiFi.status() != WL_CONNECTED) {
@@ -437,13 +433,13 @@ void networkTask(void*) {
             if (authState != AuthState::UNAUTH) clearSession();
             if (elapsedSince(lastMqttAttempt) >= MQTT_RECONNECT_MS) connectMqtt();
         } else {
-            mqttClient.loop();  // nhận auth/result, control → gọi mqttCallback
+            mqttClient.loop();
             if (authState != AuthState::AUTHED) {
                 if (elapsedSince(lastAuthRequest) >= AUTH_RETRY_MS) sendAuthRequest();
             } else {
                 flushControlAck();
-                if (elapsedSince(lastCollect) >= COLLECT_INTERVAL_MS) sendCollect();
-                if (elapsedSince(lastKeepalive) >= KEEPALIVE_INTERVAL_MS) sendKeepalive();
+                if (elapsedSince(lastCollect) >= COLLECT_INTERVAL_MS) sendCollect();  // Phát telemetry mỗi 2 giây.
+                if (elapsedSince(lastKeepalive) >= KEEPALIVE_INTERVAL_MS) sendKeepalive();  // Phát heartbeat ứng dụng mỗi 10 giây.
             }
         }
         if (elapsedSince(lastSerialPrint) >= SERIAL_PRINT_MS) printStatus();
@@ -451,15 +447,14 @@ void networkTask(void*) {
     }
 }
 
-// ===================== Khởi động =====================
-
+// Khởi tạo GPIO, đọc NVS và chạy điều khiển trước khi nối mạng.
 void setup() {
-    pinMode(PUMP_PIN, OUTPUT);
-    digitalWrite(PUMP_PIN, LOW);  // bơm tắt trước khi làm gì khác
-    pinMode(WATER_PIN, INPUT);
-    analogReadResolution(12);
-    pinMode(RAIN_PIN, INPUT_PULLUP);
-    pinMode(MODE_PIN, INPUT_PULLUP);
+    pinMode(PUMP_PIN, OUTPUT);  // Cấu hình GPIO26 làm đầu ra số.
+    digitalWrite(PUMP_PIN, LOW);  // Giữ bơm tắt lúc khởi động.
+    pinMode(WATER_PIN, INPUT);  // GPIO34 là đầu vào analog.
+    analogReadResolution(12);  // ADC 12 bit có 4096 mã.
+    pinMode(RAIN_PIN, INPUT_PULLUP);  // Kéo lên nội cho công tắc mưa.
+    pinMode(MODE_PIN, INPUT_PULLUP);  // Kéo lên nội, mặc định AUTO.
 
     Serial.begin(115200);
     delay(500);
@@ -470,15 +465,15 @@ void setup() {
     Serial.printf("Device ID: %s, CPU %lu MHz\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
     Serial.println("================================");
 
+    // Cặp ngưỡng NVS không hợp lệ thì giữ mặc định.
     thresholdStorageReady = thresholdPreferences.begin("pump-control", false);
     if (thresholdStorageReady) {
         const uint16_t packed = thresholdPreferences.getUShort(THRESHOLDS_KEY, 0);
-        const HysteresisThresholds stored = { packed >> 8, packed & 0xff };
+        const HysteresisThresholds stored = { packed >> 8, packed & 0xff };  // Byte cao là ON, byte thấp là OFF.
         if (validThresholds(stored)) shared.thresholds = stored;
     }
     buildTopics();
-    // Control task chạy trước mạng: bơm hoạt động ngay cả khi Wi-Fi chưa kết nối.
-    xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);
+    xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);  // Core 1, stack 4096 byte, ưu tiên 2.
 
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(WIFI_MODEM_SLEEP ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
@@ -491,17 +486,19 @@ void setup() {
     }
     Serial.println(WiFi.status() == WL_CONNECTED ? " connected" : " FAILED, sẽ thử lại");
 
+    // Thêm số ngẫu nhiên để giảm trùng MQTT client ID.
     snprintf(mqttClientId, sizeof(mqttClientId), "%s-%08lx", DEVICE_ID, static_cast<unsigned long>(esp_random()));
     mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
     mqttClient.setCallback(mqttCallback);
     mqttClient.setBufferSize(MQTT_BUFFER_SIZE);
     mqttClient.setKeepAlive(MQTT_KEEPALIVE_S);
-    mqttClient.setSocketTimeout(15);  // giây chờ phản hồi của broker
-    wifiClient.setTimeout(10);        // giây, với WiFiClient của bản ESP32 này
+    mqttClient.setSocketTimeout(15);  // Thời hạn socket MQTT, tính bằng giây.
+    wifiClient.setTimeout(10);  // Thời hạn WiFiClient, tính bằng giây.
 
-    xTaskCreatePinnedToCore(networkTask, "network", 8192, nullptr, 1, nullptr, 1);
+    xTaskCreatePinnedToCore(networkTask, "network", 8192, nullptr, 1, nullptr, 1);  // Core 1, stack 8192 byte, ưu tiên 1.
 }
 
+// Hai task đã đảm nhiệm toàn bộ vòng vận hành.
 void loop() {
-    vTaskDelete(nullptr);  // mọi việc nằm trong control task và network task
+    vTaskDelete(nullptr);
 }

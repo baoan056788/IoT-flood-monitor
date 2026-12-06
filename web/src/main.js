@@ -135,7 +135,6 @@ const telegramCard = mountTelegramSettings({
   onSettings: demoNotifications.configure,
 });
 $("#events-card").before(telegramCard);
-// LIVE-only status panel. DEMO controls/engine and its rendering state are unchanged.
 const telemetryCard = document.createElement("section");
 telemetryCard.id = "telemetry-card";
 telemetryCard.className = "card live-telemetry";
@@ -149,7 +148,6 @@ noticePanel.setAttribute("role", "status");
 noticePanel.hidden = true;
 $("#system-status").closest("section").append(noticePanel);
 let notices = new EventNotices();
-// Mỗi dòng là một tầng: authentication, collect, keep_alive và nhịp app/status của Node-RED.
 const liveRows = Object.fromEntries(["auth", "collect", "keepalive", "nodered"].map((name) => {
   const row = document.createElement("p");
   row.id = `live-field-${name}`;
@@ -157,7 +155,6 @@ const liveRows = Object.fromEntries(["auth", "collect", "keepalive", "nodered"].
   $("#live-fields").append(row);
   return [name, row];
 }));
-// Ý nghĩa các mã lý do của tầng control (docs/ARCHITECTURE.md mục 4).
 const CONTROL_TEXT = {
   PENDING: "đang gửi tới Node-RED",
   SENT: "Node-RED đã gửi lệnh xuống ESP32, chờ ack",
@@ -201,7 +198,7 @@ const thresholdControls = makeThresholdControls({
   describe: (status, reason) => reason ? controlText(status) + " · " + controlText(reason) : controlText(status),
 });
 const ago = (field) => (field.ageSeconds == null ? "chưa có" : `${field.ageSeconds.toFixed(1)}s trước`);
-// HiveMQ public listener cho browser. Không tự kết nối, không có dữ liệu/ONLINE giả.
+// Chỉ kết nối broker từ cấu hình LIVE khi người dùng yêu cầu.
 $("#endpoint").value = import.meta.env.VITE_MQTT_ENDPOINT || DEFAULT_ENDPOINT;
 let scene;
 try {
@@ -241,7 +238,6 @@ function espText(s) {
   const mode = source === "DEMO" ? sim.controlMode : s.controlMode ?? "Mode: —";
   return `${mode} · Pump ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"} · MQTT ${live.status}`;
 }
-// Câu giải thích quyết định bơm cho LIVE, dựa trên mode và mực nước ESP32 gửi lên.
 function liveDecision(s) {
   if (s.waterLevel == null) return "LIVE · Chưa có collect mới, không suy đoán quyết định.";
   const level = `${s.waterLevel.toFixed(1)}%`;

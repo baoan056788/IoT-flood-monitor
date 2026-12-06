@@ -2,4 +2,5 @@
 version = 1
 firmware = '.pio/build/esp32dev_qa/firmware.bin'
 elf = '.pio/build/esp32dev_qa/firmware.elf'
+# RFC2217 cho phép công cụ QA đọc Serial.
 rfc2217ServerPort = 4000

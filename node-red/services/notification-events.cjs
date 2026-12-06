@@ -1,3 +1,4 @@
+// Bơm và trạng thái khô phải ổn định trước khi báo.
 function createTransitions(debounceMs=600) {
   let flood=false;
   const stable=new Map(),candidates=new Map();
@@ -13,6 +14,7 @@ function createTransitions(debounceMs=600) {
   return {
     clearCandidates:()=>candidates.clear(),
     observe(p,at,{baseline=false}={}){
+      // E01/E05 dùng cờ ngập. E02/E03 theo cạnh bơm, E04 khi nước về đúng 0%.
       const events=[];
       if(p.water>=70&&!flood){flood=true;events.push('CẢNH BÁO NGẬP');}
       else if(flood&&p.water<=40){flood=false;events.push('Mực nước đã về vùng an toàn');}
@@ -23,7 +25,7 @@ function createTransitions(debounceMs=600) {
   };
 }
 
-// LIVE uses its own transition state. The DEMO ingress has one detector per simulation run.
+// LIVE và từng lượt DEMO có bộ phát hiện riêng.
 function createEventService({configured=false,deviceId='esp32-01',deliver,now=Date.now,skipReason=()=>null}={}) {
   let last=null,session=null,lastSeq=-1,chain=Promise.resolve(),pending=0;
   const transitions=createTransitions();
@@ -68,6 +70,7 @@ function createEventService({configured=false,deviceId='esp32-01',deliver,now=Da
     target.queued++;
     target.lastResult='QUEUED';
     const captured={...p};
+    // Hàng đợi giới hạn và gửi bất đồng bộ với Collect.
     chain=chain.then(()=>send(events,captured,target)).finally(()=>{pending--;});
     return 'QUEUED';
   };
@@ -75,6 +78,7 @@ function createEventService({configured=false,deviceId='esp32-01',deliver,now=Da
     observe(p){
       const at=now(),received=Date.parse(p?.receivedAt);
       if(!p||p.source!=='LIVE'||p.deviceId!==deviceId||!p.session||!Number.isFinite(received)||at-received<0||at-received>=10000||!Number.isInteger(p.seq)||!Number.isFinite(p.water)||p.water<0||p.water>100||typeof p.pump!=='boolean'||!['AUTO','MANUAL'].includes(p.mode))return [];
+      // Đổi phiên đặt lại seq, vẫn giữ trạng thái để chống trùng.
       if(session!==p.session){session=p.session;lastSeq=-1;transitions.clearCandidates();}
       if(p.seq<=lastSeq)return [];lastSeq=p.seq;
       const events=transitions.observe(p,at);

@@ -299,7 +299,6 @@ export function createScene(host, onSelect) {
   device("pump", "Máy bơm", [4, 0.7, 2.8], pump.children[1]);
   device("drain", "Ống thoát nước", [6.2, 4.9, 2.8], jet);
   device("led", "LED · GPIO26", [4.5, 2.85, -0.4], led);
-  // Detailed enclosure: PCB, terminal strips, cable glands and warning lens.
   box(0.44, 0.55, 0.025, 4.5, 2.82, -0.5, mat("#164c34"));
   box(0.19, 0.23, 0.025, 4.5, 2.9, -0.47, dark);
   box(0.16, 0.1, 0.025, 4.5, 3.07, -0.47, steel);
@@ -311,7 +310,6 @@ export function createScene(host, onSelect) {
       const screw = cyl(0.023, 0.025, x, y, -0.39, steel);
       screw.rotation.x = Math.PI / 2;
     }
-  // Contained water volume and subtle wave surface: no white wave-line texture.
   const waterMat = new T.MeshPhysicalMaterial({
     color: "#086477",
     transparent: true,
