@@ -1,5 +1,5 @@
 // Only baseline and stable transitions cross the local HTTP boundary.
-export function createDemoEmailPublisher({
+export function createDemoNotificationPublisher({
   now = () => performance.now(),
   runId = () => crypto.randomUUID(),
   send = (sample, token) => fetch("/api/notifications/demo", {

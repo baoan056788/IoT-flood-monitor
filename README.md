@@ -1,10 +1,13 @@
 # Smart Basement Flood Warning & Auto Pump
 
-## Trạng thái nghiệm thu FINAL 08-FINAL
+## FINAL 09 · Thông báo Telegram
 
-Quản lý người nhận ở **Cài đặt → Cài đặt thông báo Email**, tối đa 10 địa chỉ. Thay đổi áp dụng sau khi lưu và giữ qua restart. [Quy trình kiểm tra Web thủ công](docs/final-07-08/BROWSER_MANUAL.md) · [Trạng thái release candidate](docs/final-07-08/RELEASE_CANDIDATE.md).
+Mở **Thông báo Telegram** trên trang Tổng quan để bật cảnh báo, cho phép gửi trong DEMO hoặc gửi tin thử. Node-RED nhận sự kiện LIVE từ Collect đã xác thực và sự kiện DEMO từ API local. Đã xác minh tin thử, DEMO và LIVE từ Wokwi trên Telegram Desktop. Người dùng đã xác nhận nhận cả ba nhóm tin trên điện thoại.
 
-Đã có bằng chứng Wokwi thật cho HYSTERESIS, AUTO DRAIN, MANUAL, ACK và auth lại qua broker QA cách ly. **Email qua Gmail SMTP là nền tảng thông báo chính, đã PASS gửi và nhận thật:** 8 thư trong Inbox, E01–E05, cả ba chế độ và chống spam. Telegram tùy chọn, mặc định tắt, chưa nghiệm thu. Browser acceptance/render soak cuối chưa hoàn tất, nên **toàn bộ FINAL 08 chưa FULL PASS**. Xem [báo cáo cập nhật](docs/final-07-08/REPORT.md), [ma trận E2E](docs/final-07-08/REAL_E2E_MATRIX.md), [runbook QA](docs/final-07-08/RUNBOOK.md) và [Email Notification](docs/EMAIL-NOTIFICATION.md).
+- [Hướng dẫn cấu hình Bot](docs/final-09/TELEGRAM_SETUP_GUIDE.md)
+- [Runbook trình diễn DEMO và LIVE](docs/final-09/TELEGRAM_DEMO_RUNBOOK.md)
+- [Báo cáo chuyển đổi](docs/final-09/TELEGRAM_INTEGRATION_REPORT.md) và [kết quả kiểm thử](docs/final-09/TELEGRAM_TEST_RESULTS.md)
+- [Bằng chứng Wokwi lịch sử của FINAL 08](docs/final-07-08/REPORT.md)
 
 ## Nghiệm thu Auto Drain và mưa thay đổi
 

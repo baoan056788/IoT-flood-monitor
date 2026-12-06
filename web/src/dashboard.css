@@ -212,25 +212,6 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
 #event-table th, #event-table td { overflow-wrap: anywhere; padding: 6px 3px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 #event-table th { font-weight: 600; color: var(--muted); }
 #event-table th:nth-child(4) { width: 30%; }
-.email-settings fieldset { margin: 0; padding: 0; border: 0; }
-.email-settings [data-status], .email-settings [data-message], .email-settings [data-input-error] { font-size: 12px; margin: 4px 0; color: var(--muted); }
-.email-settings [data-input-error] { color: #b62222; }
-.email-settings [data-message]:empty, .email-settings [data-input-error]:empty { display: none; }
-.email-settings .email-switch { display: flex; align-items: center; justify-content: space-between; margin: 9px 0; font-weight: 600; }
-.email-switch input { appearance: none; flex: 0 0 37px; width: 37px !important; height: 22px; border-radius: 20px; border: 1px solid #8796a7; background: #8796a7; cursor: pointer; }
-.email-switch input::after { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; margin: 2px; }
-.email-switch input:checked { background: var(--lemon); border-color: #a59a00; }
-.email-switch input:checked::after { transform: translateX(15px); }
-.email-settings ul { margin: 7px 0; }
-.email-settings [data-recipients] li { flex-wrap: nowrap; padding: 5px 7px; background: var(--tile); border: 1px solid var(--border); border-radius: 8px; }
-.email-settings [data-recipients] button { background: transparent; border: 0; padding: 4px; }
-.email-settings [data-recipients] li > div { display: flex; flex: 0 0 auto; }
-.email-settings [data-recipients] button.delete-recipient { color: #b62222; }
-.email-settings input[type=email] { min-height: 38px; padding: 7px; }
-.email-settings [data-add] { background: var(--sky); color: var(--navy); border-color: var(--sky); }
-.email-settings [data-add]:hover { background: #8dc3f3; }
-.email-settings [data-save] { width: 100%; margin: 5px 0; }
-.email-settings details { font-size: 12px; }
 @media (max-width: 1150px) {
   #app > header { grid-template-columns: 1fr auto; background: var(--navy); padding-inline: 16px; }
   #app > header .brand { grid-area: 1 / 1; }

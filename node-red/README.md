@@ -13,6 +13,10 @@ npm start                # editor: http://127.0.0.1:1880
 
 Log `Connected to broker: mqtt://broker.hivemq.com:1883` nghĩa là các flow đã sẵn sàng. Node-RED phải chạy thì ESP32 mới auth được và web mới có dữ liệu.
 
+## Thông báo Telegram
+
+Node-RED gửi E01–E05 từ Collect đã xác thực hoặc JSON DEMO qua HTTP local. Token và Chat ID nằm trong .env được Git bỏ qua. Cài đặt Web chỉ điều khiển công tắc và cho phép gửi tin thử đến cuộc trò chuyện đã cấu hình. [Hướng dẫn thiết lập](../docs/final-09/TELEGRAM_SETUP_GUIDE.md) · [Runbook broker QA](../docs/final-09/TELEGRAM_DEMO_RUNBOOK.md).
+
 ## Biến môi trường (`.env`)
 
 | Biến | Mặc định | Công dụng |

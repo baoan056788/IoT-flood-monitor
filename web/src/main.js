@@ -1,7 +1,8 @@
 import { DemoDirector } from "./demo-director.js";
 import { EventNotices } from "./notifications.js";
-import { mountEmailSettings } from "./email-settings.js";
-import { createDemoEmailPublisher } from "./demo-email.js";
+import "./telegram-settings.css";
+import { mountTelegramSettings } from "./telegram-settings.js";
+import { createDemoNotificationPublisher } from "./demo-notifications.js";
 import { decisionText, sensorText } from "./water-model.js";
 import { DEFAULT_THRESHOLDS, loadDemoThresholds, saveDemoThresholds, hysteresisRule } from "./hysteresis.js";
 import { makeThresholdControls } from "./threshold-controls.js";
@@ -50,10 +51,10 @@ const icon = (n) => `<i data-lucide="${n}"></i>`;
 const sim = new Simulation(loadDemoThresholds()),
   live = new LiveAdapter();
 const director = new DemoDirector();
-const demoEmail = createDemoEmailPublisher();
+const demoNotifications = createDemoNotificationPublisher();
 sim.afterTick = (s) => {
   director.observe(s);
-  demoEmail.observe(s);
+  demoNotifications.observe(s);
 };
 let source = "DEMO",
   selected = null,
@@ -129,11 +130,11 @@ const manualControls = $("#pump-on").parentElement;
 manualControls.id = "manual-controls";
 manualControls.hidden = true;
 $(".mode-choices").after(manualControls);
-const emailCard = mountEmailSettings($("aside"), {
+const telegramCard = mountTelegramSettings({
   refreshIcons: () => createIcons({ icons }),
-  onSettings: demoEmail.configure,
+  onSettings: demoNotifications.configure,
 });
-$("#events-card").before(emailCard);
+$("#events-card").before(telegramCard);
 // LIVE-only status panel. DEMO controls/engine and its rendering state are unchanged.
 const telemetryCard = document.createElement("section");
 telemetryCard.id = "telemetry-card";
@@ -307,7 +308,7 @@ function renderDetail() {
 }
 function switchSource(next) {
   if (source === next) return;
-  demoEmail.reset();
+  demoNotifications.reset();
   notices = new EventNotices();
   noticePanel.hidden = true;
   source = next;
@@ -336,16 +337,16 @@ $("#start").onclick = () => {
     sim.stage = 0;
     director.observe(sim);
     sim.play();
-    demoEmail.observe(sim);
+    demoNotifications.observe(sim);
     return;
   }
   director.reset($("#demo-kind").value === "guided");
-  demoEmail.reset();
+  demoNotifications.reset();
   notices = new EventNotices();
   noticePanel.hidden = true;
   const speed = sim.simulationSpeed;
   sim.start(scenario);
-  demoEmail.observe(sim);
+  demoNotifications.observe(sim);
   sim.simulationSpeed = speed;
   director.queueView("overview");
 };
@@ -357,7 +358,7 @@ $("#pause").onclick = () =>
       : sim.play();
 $("#reset").onclick = () => {
   director.reset();
-  demoEmail.reset();
+  demoNotifications.reset();
   notices = new EventNotices();
   noticePanel.hidden = true;
   const scenario = $("#scenario").value;
@@ -382,7 +383,7 @@ function experiment(fn, scenario = "free", start = true) {
   $("#scenario").value = scenario;
   if (sim.simulationStatus === "completed") sim.simulationStatus = "ready";
   sim.stage = 0;
-  if (start) demoEmail.observe(sim, { beforeInput: true });
+  if (start) demoNotifications.observe(sim, { beforeInput: true });
   fn();
   sim.control();
   sim.updateFlows();
@@ -686,7 +687,7 @@ function frame(now) {
   if (source === "DEMO") sim.advance(dt);
   let s = state();
   if (source === "DEMO") {
-    demoEmail.observe(sim);
+    demoNotifications.observe(sim);
     const camera = director.takeCamera(sim, now / 1000);
     if (camera) scene?.focus(camera);
   }

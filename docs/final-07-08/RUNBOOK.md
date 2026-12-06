@@ -1,5 +1,8 @@
 # FINAL 07–08 — Local QA và trình diễn
 
+> Tài liệu lưu lịch sử FINAL 08. Xem [hướng dẫn Telegram hiện hành](../final-09/TELEGRAM_DEMO_RUNBOOK.md) cho FINAL 09.
+
+
 Mở card **Thông báo Email** ngay trên Tổng quan. Danh sách tối đa 10 địa chỉ được lưu qua API local, còn SMTP credential nằm trong `.env`. Dùng **Cài đặt** cho kết nối MQTT và **Dữ liệu** cho nhật ký. Xem [nghiệm thu giao diện](FINAL-UI-POLISH.md), [quy trình browser thủ công](BROWSER_MANUAL.md) và [sơ đồ dùng khi bảo vệ](CLOSURE_DIAGRAMS.md).
 
 Để nạp Serial RFC2217, dùng lệnh **Wokwi: Start Simulator** từ Command Palette với profile QA. Khi cổng 4000 mở, chạy `python tests/firmware/capture-wokwi-serial.py docs/final-07-08/closure-20261203/evidence/serial-new.txt 180` từ thư mục gốc với Python có PySerial. Dùng tên file mới. Giữ cửa sổ Wokwi hiển thị. Đối với L20, đặt AUTO DRAIN và kiểm tra LED nằm trong khung trước khi dừng broker QA, rồi xác minh LED ON và OFF trong cùng lần chạy. Sau khi mở lại broker, cần auth và collect mới từ cùng firmware đang chạy.

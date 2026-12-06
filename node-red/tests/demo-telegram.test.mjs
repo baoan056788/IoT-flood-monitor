@@ -4,39 +4,42 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createDemoEmailPublisher} from '../../web/src/demo-email.js';
+import {createDemoNotificationPublisher} from '../../web/src/demo-notifications.js';
 import {Simulation,DT} from '../../web/src/simulation.js';
 
 const require=createRequire(import.meta.url);
-const {createEmailService}=require('../services/email.cjs');
-const {createSettingsApi}=require('../services/notification-settings-api.cjs');
-const {createSettingsStore}=require('../services/notification-settings.cjs');
-const email='local@example.test';
+const {createTelegramService}=require('../services/telegram.cjs');
+const {createTelegramApi}=require('../services/telegram-api.cjs');
+const {createTelegramSettings}=require('../services/telegram-settings.cjs');
 
 function fixture(t){
-  const dir=mkdtempSync(join(tmpdir(),'iot-demo-email-'));
+  const dir=mkdtempSync(join(tmpdir(),'iot-demo-telegram-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=join(dir,'settings.json');
-  const store=createSettingsStore({file,initialEmail:email,initialEnabled:true});
-  const mail=[];
+  const store=createTelegramSettings({file,enabled:true});
+  const messages=[];
   let time=100000;
-  const service=createEmailService({
-    settingsStore:store,now:()=>time,env:{SMTP_USER:email,SMTP_APP_PASSWORD:'abcdefghijklmnop'},
-    createTransport:()=>({async sendMail(message){mail.push(message);return {accepted:message.envelope.to,rejected:[]};}}),
+  const service=createTelegramService({
+    store,now:()=>time,token:'123:mock_only',chatId:'1234',
+    fetchImpl:async(url,request)=>{
+      messages.push(JSON.parse(request.body).text);
+      return {ok:true,json:async()=>({ok:true,result:{message_id:messages.length}})};
+    },
   });
-  return {store,file,mail,service,advance:ms=>{time+=ms;},clock:()=>time};
+  return {store,file,messages,service,advance:ms=>{time+=ms;},clock:()=>time};
 }
 
 for(const scenario of ['hysteresis','storm','manual']){
   test(`DEMO bridge sends actual simulation transitions in ${scenario}`,async t=>{
-    const {store,mail,service,advance,clock}=fixture(t);
-    const config=store.save({...store.snapshot(),demoEnabled:true});
+    const {store,messages,service,advance,clock}=fixture(t);
+    assert.equal(store.save({revision:0,enabled:true,demoEnabled:true}),null);
+    const config=store.snapshot();
     const sim=new Simulation();
     const packets=[];
-    const publisher=createDemoEmailPublisher({now:clock,runId:randomUUID,send:sample=>packets.push(sample)});
+    const publisher=createDemoNotificationPublisher({now:clock,runId:randomUUID,send:sample=>packets.push(sample)});
     publisher.configure({...config,service:{state:'READY'}});
     sim.afterTick=state=>publisher.observe(state);
     if(scenario==='manual'){
@@ -62,26 +65,24 @@ for(const scenario of ['hysteresis','storm','manual']){
     await service.settled();
     const expected=scenario==='storm'?['E01','E02','E03','E04','E05']
       :scenario==='manual'?['E01','E02','E03']:['E01','E02','E03','E05'];
-    for(const id of expected)assert.ok(mail.some(message=>message.subject.includes(id)),id);
-    assert.ok(mail.every(message=>message.subject.startsWith('[DEMO] ')&&message.text.includes('Mô phỏng')&&!message.text.includes('LIVE')));
+    for(const id of expected)assert.ok(messages.some(message=>message.includes(id)),id);
+    assert.ok(messages.every(message=>message.startsWith('[DEMO] ')&&message.includes('Mô phỏng')&&!message.includes('LIVE')));
     assert.equal(service.status().sent,0);
-    assert.ok(service.status().receipts.every(receipt=>receipt.source==='DEMO'));
+    assert.equal(service.status().demo.sent,messages.length);
   });
 }
 
-test('DEMO setting migrates off and local endpoint enforces both toggles, CSRF, author and revision',async t=>{
+test('DEMO defaults off and local endpoint enforces both toggles, CSRF, author and revision',async t=>{
   const {store,file,service}=fixture(t);
   const original=store.snapshot();
-  const {demoEnabled,...legacy}=original;
-  writeFileSync(file,JSON.stringify(legacy));
-  assert.equal(createSettingsStore({file}).snapshot().demoEnabled,false);
+  assert.equal(original.demoEnabled,false);
   let api;
   const server=createServer((req,res)=>api(req,res,()=>res.writeHead(404).end()));
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>server.close());
   const port=server.address().port;
-  api=createSettingsApi({store,email:service,port});
+  api=createTelegramApi({store,telegram:service,port});
   const base=`http://127.0.0.1:${port}/api/notifications`;
   const local={'Origin':'http://127.0.0.1:5173','X-Iot-Admin':'1'};
   const csrf=(await (await fetch(base+'/settings',{headers:local})).json()).csrfToken;
@@ -93,10 +94,12 @@ test('DEMO setting migrates off and local endpoint enforces both toggles, CSRF, 
   assert.equal((await post(raw,{...headers,'X-CSRF-Token':'bad'})).status,403);
   assert.equal((await post({...raw,source:'LIVE'})).status,400);
   assert.equal(await response({...raw,revision:original.revision}),'DISABLED_OR_UNAVAILABLE');
-  const saved=store.save({...original,demoEnabled:true,enabled:false});
-  assert.equal(createSettingsStore({file}).snapshot().demoEnabled,true);
+  assert.equal(store.save({revision:original.revision,demoEnabled:true,enabled:false}),null);
+  const saved=store.snapshot();
+  assert.equal(createTelegramSettings({file}).snapshot().demoEnabled,true);
   assert.equal(await response({...raw,revision:saved.revision}),'DISABLED_OR_UNAVAILABLE');
-  const enabled=store.save({...saved,enabled:true});
+  assert.equal(store.save({revision:saved.revision,enabled:true,demoEnabled:true}),null);
+  const enabled=store.snapshot();
   assert.equal((await post({...raw,revision:saved.revision})).status,409);
   assert.equal(await response({...raw,revision:enabled.revision}),'NO_EVENT');
   assert.equal(await response({...raw,revision:enabled.revision,seq:1,water:70,pump:true}),'QUEUED');
@@ -104,24 +107,40 @@ test('DEMO setting migrates off and local endpoint enforces both toggles, CSRF, 
   assert.equal(service.status().demo.sent,1);
 });
 
-test('DEMO mail budget is shared across runs and does not spend the LIVE budget',async t=>{
-  const {store,mail,service,advance}=fixture(t);
-  const {revision}=store.save({...store.snapshot(),demoEnabled:true});
+test('DEMO Telegram budget is shared across runs and does not spend the LIVE budget',async t=>{
+  const {store,messages,service,advance}=fixture(t);
+  assert.equal(store.save({revision:0,enabled:true,demoEnabled:true}),null);
+  const {revision}=store.snapshot();
   for(let i=0;i<11;i++){
     const s={revision,runId:randomUUID(),seq:0,water:0,pump:false,rain:false,mode:'MANUAL'};
     service.observeDemo(s);
     assert.equal(service.observeDemo({...s,seq:1,water:75}).result,i<10?'QUEUED':'RATE_LIMITED');
   }
   await service.settled();
-  assert.equal(mail.length,10);
+  assert.equal(messages.length,10);
   service.observe({source:'LIVE',deviceId:'esp32-01',session:'live',seq:1,water:75,pump:true,
     mode:'AUTO',receivedAt:new Date(100000).toISOString()});
   await service.settled();
-  assert.match(mail.at(-1).subject,/^\[LIVE\]/);
+  assert.match(messages.at(-1),/^\[LIVE\]/);
   advance(60001);
   const s={revision,runId:randomUUID(),seq:0,water:0,pump:false,rain:false,mode:'MANUAL'};
   service.observeDemo(s);
   assert.equal(service.observeDemo({...s,seq:1,water:75}).result,'QUEUED');
   await service.settled();
-  assert.equal(mail.length,12);
+  assert.equal(messages.length,12);
+});
+test('DEMO preserves concurrent recovery and dry edges and a reset starts at baseline',async t=>{
+  const {store,messages,service}=fixture(t);
+  assert.equal(store.save({revision:0,enabled:true,demoEnabled:true}),null);
+  const {revision}=store.snapshot();
+  const sample={revision,runId:randomUUID(),seq:0,water:0,pump:false,rain:false,mode:'MANUAL'};
+  assert.equal(service.observeDemo(sample).result,'NO_EVENT');
+  assert.equal(service.observeDemo({...sample,seq:1,water:76}).result,'QUEUED');
+  const dry={...sample,seq:2};
+  assert.equal(service.observeDemo(dry).result,'QUEUED');
+  assert.equal(service.observeDemo(dry).result,'DUPLICATE');
+  assert.equal(service.observeDemo({...sample,runId:randomUUID()}).result,'NO_EVENT');
+  await service.settled();
+  assert.equal(messages.length,2);
+  assert.match(messages[1],/E05[\s\S]+E04/);
 });

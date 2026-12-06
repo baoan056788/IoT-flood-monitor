@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const require=createRequire(import.meta.url);
+const {createTelegramSettings}=require('../services/telegram-settings.cjs');
+const {createTelegramApi}=require('../services/telegram-api.cjs');
+const {createTelegramService}=require('../services/telegram.cjs');
+
+test('Telegram switches persist, conflict and corrupt settings fail closed; legacy data is undisturbed',t=>{
+ const temp=mkdtempSync(join(tmpdir(),'telegram-settings-'));
+ t.after(()=>rmSync(temp,{recursive:true,force:true}));
+ const file=join(temp,'telegram-settings.json');
+ const legacy=join(temp,'notification-settings.json');
+ writeFileSync(legacy,'{"enabled":true}');
+ const st=createTelegramSettings({file});
+ assert.equal(st.snapshot().enabled,false);
+ assert.equal(st.save({revision:0,enabled:true,demoEnabled:true}),null);
+ assert.equal(st.save({revision:0,enabled:false,demoEnabled:false}),'REVISION_CONFLICT');
+ assert.equal(st.save({revision:1,enabled:false,demoEnabled:false,chatId:'999'}),'INVALID_SETTINGS');
+ assert.equal(createTelegramSettings({file}).snapshot().demoEnabled,true);
+ writeFileSync(file,'{oops');
+ const broken=createTelegramSettings({file,enabled:true});
+ assert.equal(broken.snapshot().enabled,false);
+ assert.equal(broken.snapshot().storageError,'INVALID_SETTINGS');
+});
+
+test('Protected local test endpoint never accepts a destination, limits rate and exposes no credentials',async t=>{
+ const temp=mkdtempSync(join(tmpdir(),'telegram-test-api-'));
+ const store=createTelegramSettings({file:join(temp,'settings.json'),enabled:true});
+ const posted=[];
+ const credentials={token:'456:not_a_real_secret',chatId:'-7654321'};
+ const telegram=createTelegramService({...credentials,username:'TestIotBot',store,
+  fetchImpl:async(url,opts)=>{posted.push(JSON.parse(opts.body));return {ok:true,status:200,json:async()=>({ok:true,result:{message_id:1}})};}});
+ let api;
+ const server=createServer((req,res)=>api(req,res,()=>res.writeHead(404).end()));
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ t.after(()=>{server.close();rmSync(temp,{recursive:true,force:true});});
+ const port=server.address().port;
+ api=createTelegramApi({store,telegram,port});
+ const u='http://127.0.0.1:'+port+'/api/notifications/';
+ const h={'Origin':'http://127.0.0.1:5173','X-Iot-Admin':'1'};
+ const snapshot=await (await fetch(u+'settings',{headers:h})).json();
+ assert.equal(snapshot.botUsername,'TestIotBot');
+ assert.equal(snapshot.service.state,'READY');
+ assert.doesNotMatch(JSON.stringify(snapshot),/not_a_real_secret|7654321/);
+ const headers={...h,'X-CSRF-Token':snapshot.csrfToken,'Content-Type':'application/json'};
+ const post=(body,override={})=>fetch(u+'test',{method:'POST',headers:{...headers,...override},body:JSON.stringify(body)});
+ assert.equal((await post({},{Origin:'https://example.test'})).status,403);
+ assert.equal((await post({}, {'X-CSRF-Token':'bad'})).status,403);
+ assert.equal((await post({chat_id:'-999'})).status,400);
+ assert.equal((await post({text:'arbitrary content'})).status,400);
+ assert.equal((await post({})).status,202);
+ assert.equal((await post({})).status,429);
+ await telegram.settled();
+ assert.equal(posted.length,1);
+ assert.deepEqual({chat_id:posted[0].chat_id}, {chat_id:credentials.chatId});
+ assert.match(posted[0].text,/^\[THỬ\]/);
+ const after=await (await fetch(u+'settings',{headers:h})).json();
+ assert.equal(after.service.test.lastResult,'API_ACCEPTED');
+ assert.equal(after.service.live.sent,0);
+ assert.equal(after.service.demo.sent,0);
+});

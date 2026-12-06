@@ -23,28 +23,53 @@ function createTransitions(debounceMs=600) {
   };
 }
 
-// LIVE/Telegram retain their own transition state. Email can also enqueue DEMO events.
-function createEventService({configured=false,deviceId='esp32-01',deliver,now=Date.now,acceptedResult='API_ACCEPTED',skipReason=()=>null}={}) {
+// LIVE uses its own transition state. The DEMO ingress has one detector per simulation run.
+function createEventService({configured=false,deviceId='esp32-01',deliver,now=Date.now,skipReason=()=>null}={}) {
   let last=null,session=null,lastSeq=-1,chain=Promise.resolve(),pending=0;
   const transitions=createTransitions();
-  const counters=()=>({configured,sent:0,failed:0,blocked:0,dropped:0,lastResult:configured?'READY':'NOT_CONFIGURED',lastMessageId:null,lastError:null});
-  const stats=counters(),demoStats=counters();
+  const counters=()=>({configured,sent:0,failed:0,unknown:0,detected:0,queued:0,blocked:0,dropped:0,lastResult:configured?'READY':'NOT_CONFIGURED',lastMessageId:null,lastError:null});
+  const stats=counters(),demoStats=counters(),testStats=counters();
+  const isCurrent=p=>{
+    const age=now()-Date.parse(p.receivedAt);
+    return p.session===session&&age>=0&&age<10000;
+  };
   const send=async(events,p,stats)=>{
-    try{const result=await deliver(events,p);if(result?.skipped){stats.suppressed=(stats.suppressed??0)+1;stats.lastResult=result.skipped;return;}stats.sent++;stats.lastResult=acceptedResult;stats.lastMessageId=result?.messageId??null;stats.lastError=null;}
-    catch(e){stats.failed++;stats.lastResult='DELIVERY_FAILED';stats.lastError=['EAUTH','ETIMEDOUT','ETLS','ECONNECTION','ESOCKET','EDNS','EENVELOPE','EREJECTED'].includes(e?.code)?e.code:'DELIVERY_FAILED';}
+    stats.lastResult='SENDING';
+    try{
+      const result=await deliver(events,p);
+      if(result?.skipped){
+        stats.suppressed=(stats.suppressed??0)+1;
+        stats.lastResult=result.skipped;
+        return;
+      }
+      if(result?.unknown){stats.unknown++;stats.lastResult='DELIVERY_UNKNOWN';stats.lastError=result.unknown;return;}
+      if(result?.failed){stats.failed++;stats.lastResult='DELIVERY_FAILED';stats.lastError=result.failed;return;}
+      if(!Number.isInteger(result?.messageId)){
+        stats.unknown++;stats.lastResult='DELIVERY_UNKNOWN';stats.lastError='UNCONFIRMED_RESPONSE';return;
+      }
+      stats.sent++;stats.lastResult='API_ACCEPTED';stats.lastMessageId=result.messageId;stats.lastError=null;
+    }catch{
+      stats.failed++;stats.lastResult='DELIVERY_FAILED';
+      stats.lastError='DELIVERY_FAILED';
+    }
   };
   const enqueue=(events,p)=>{
-    if(!events.length)return;
-    const statsForSource=p.source==='DEMO'?demoStats:stats;
+    if(!events.length)return 'NO_EVENT';
+    const target=p.source==='DEMO'?demoStats:p.source==='TEST'?testStats:stats;
+    target.detected+=events.length;
     const skipped=skipReason(p);
-    if(skipped){statsForSource.suppressed=(statsForSource.suppressed??0)+1;statsForSource.lastResult=skipped;}
-    else if(!configured){statsForSource.blocked++;statsForSource.lastResult='NOT_CONFIGURED';}
-    else if(pending>=32){statsForSource.dropped++;statsForSource.lastResult='QUEUE_FULL';}
-    else{
-      pending++;
-      const captured={...p};
-      chain=chain.then(()=>send(events,captured,statsForSource)).finally(()=>{pending--;});
+    if(skipped){
+      target.suppressed=(target.suppressed??0)+1;
+      return target.lastResult=skipped;
     }
+    if(!configured){target.blocked++;return target.lastResult='NOT_CONFIGURED';}
+    if(pending>=32){target.dropped++;return target.lastResult='QUEUE_FULL';}
+    pending++;
+    target.queued++;
+    target.lastResult='QUEUED';
+    const captured={...p};
+    chain=chain.then(()=>send(events,captured,target)).finally(()=>{pending--;});
+    return 'QUEUED';
   };
   return {
     observe(p){
@@ -57,9 +82,10 @@ function createEventService({configured=false,deviceId='esp32-01',deliver,now=Da
       enqueue(events,p);
       return events;
     },
-    enqueue,
+    enqueue,isCurrent,
     status(){return {...stats,pending,last};},
     demoStatus(){return {...demoStats};},
+    testStatus(){return {...testStats};},
     settled(){return chain;}
   };
 }

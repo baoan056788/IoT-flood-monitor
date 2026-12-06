@@ -11,8 +11,7 @@
     "qa:start": "node tools/start-qa.mjs"
   },
   "dependencies": {
-    "node-red": "5.0.10",
-    "nodemailer": "10.6.3"
+    "node-red": "5.0.10"
   },
   "devDependencies": {
     "aedes": "1.2.0",

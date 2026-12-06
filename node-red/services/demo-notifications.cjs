@@ -36,8 +36,7 @@ function createDemoNotifications({now,current,deliveryState,enqueue}){
     while(attempts.length&&at-attempts[0]>=sendWindow)attempts.shift();
     if(attempts.length>=maxMessages)return {result:'RATE_LIMITED'};
     attempts.push(at);
-    enqueue(events,p);
-    return {result:'QUEUED'};
+    return {result:enqueue(events,p)??'QUEUED'};
   };
 }
 

@@ -4,7 +4,7 @@ const notificationProxy = {
 };
 
 export default defineConfig({
-  // These ports match the Node-RED allowlist for local Email administration.
+  // These ports match the Node-RED allowlist for local Telegram administration.
   server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy: notificationProxy },
   preview: { host: "127.0.0.1", port: 4173, strictPort: true, proxy: notificationProxy },
   build: {

@@ -17,9 +17,11 @@ npm run build
 npm run dev
 ```
 
-Mở http://127.0.0.1:5173/ khi chạy dev, hoặc http://127.0.0.1:4173/ khi chạy `npx vite preview`. Vite báo lỗi nếu cổng mặc định đang bận. Mở lại phiên đang chạy của dự án hoặc giải phóng cổng, vì API quản lý Email trong Node-RED chỉ chấp nhận các origin local đã cấu hình. Nếu card Email báo từ chối truy cập, kiểm tra URL trước khi thay đổi các công tắc.
+Mở http://127.0.0.1:5173/ khi chạy dev, hoặc http://127.0.0.1:4173/ khi chạy `npx vite preview`. Vite báo lỗi nếu cổng mặc định đang bận. Mở lại phiên đang chạy của dự án hoặc giải phóng cổng, vì API thông báo Telegram trong Node-RED chỉ chấp nhận các origin local đã cấu hình. Nếu card Telegram báo từ chối truy cập, kiểm tra URL trước khi thay đổi các công tắc.
 
 Tất cả asset runtime đã có trong `public/assets/`; không cần Blender hay chạy lại script tạo asset. `dist/`, `node_modules/`, `.asset-tools/` không nằm trong Git.
+
+Thiết lập cảnh báo và kiểm tra trạng thái trong card **Thông báo Telegram**. Token và Chat ID được thiết lập local ở Node-RED. [Hướng dẫn Bot](../docs/final-09/TELEGRAM_SETUP_GUIDE.md).
 
 ## DEMO
 

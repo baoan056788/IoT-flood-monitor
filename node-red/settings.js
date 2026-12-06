@@ -28,27 +28,30 @@ for (const [key, value] of Object.entries(defaults)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
-const telegram = require("./services/telegram.cjs").createTelegramService({
-      enabled: process.env.TELEGRAM_ENABLED === "true",
-      token: process.env.TELEGRAM_BOT_TOKEN || "",
-      chatId: process.env.TELEGRAM_CHAT_ID || "",
-      deviceId: process.env.DEVICE_ID,
-    });
-
-const notificationSettings = require("./services/notification-settings.cjs").createSettingsStore({
-  file:process.env.NODE_RED_NOTIFICATION_SETTINGS_FILE || path.join(__dirname,".runtime","notification-settings.json"),
-  initialEmail:process.env.EMAIL_TO || "", initialEnabled:process.env.EMAIL_ENABLED === "true",
+const notificationSettings = require("./services/telegram-settings.cjs").createTelegramSettings({
+  file: process.env.NODE_RED_TELEGRAM_SETTINGS_FILE || path.join(__dirname, ".runtime", "telegram-settings.json"),
+  enabled: process.env.TELEGRAM_ENABLED === "true",
+  demoEnabled: process.env.TELEGRAM_DEMO_ENABLED === "true",
 });
-const email = require("./services/email.cjs").createEmailService({env:process.env,settingsStore:notificationSettings});
-const notificationApi = require("./services/notification-settings-api.cjs").createSettingsApi({store:notificationSettings,email,port:Number(process.env.NODE_RED_PORT)||1880});
+const telegram = require("./services/telegram.cjs").createTelegramService({
+  store: notificationSettings,
+  token: process.env.TELEGRAM_BOT_TOKEN || "",
+  chatId: process.env.TELEGRAM_CHAT_ID || "",
+  username: process.env.TELEGRAM_BOT_USERNAME || "",
+  deviceId: process.env.DEVICE_ID,
+});
+const notificationApi = require("./services/telegram-api.cjs").createTelegramApi({
+  store: notificationSettings, telegram, port: Number(process.env.NODE_RED_PORT) || 1880,
+});
 
 module.exports = {
-  functionGlobalContext: { telegram, email },
-  // Local editor diagnostic: safe delivery counters only, never credential/API URL.
+  functionGlobalContext: { telegram },
   httpAdminMiddleware(req, res, next) {
-    if (String(req.url).startsWith("/api/notifications/")) return notificationApi(req,res,next);
-    if (req.method === "GET" && req.path === "/qa/telegram-status") return res.json(telegram.status());
-    if (req.method === "GET" && req.path === "/qa/email-status") return res.json(email.status());
+    if (String(req.url).startsWith("/api/notifications/")) return notificationApi(req, res, next);
+    if (req.method === "GET" && req.path === "/qa/telegram-status") {
+      res.setHeader("Cache-Control", "no-store");
+      return res.json(telegram.status());
+    }
     next();
   },
   // Địa chỉ/cổng của editor Node-RED. 127.0.0.1 = chỉ máy này truy cập được.

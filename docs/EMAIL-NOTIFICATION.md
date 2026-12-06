@@ -1,5 +1,8 @@
 # Email Notification — Gmail SMTP / HUIT Nhóm 03
 
+> Tài liệu lưu lịch sử FINAL 08. Xem [hướng dẫn Telegram hiện hành](final-09/TELEGRAM_SETUP_GUIDE.md) cho FINAL 09.
+
+
 Nền tảng thông báo chính thức theo quyết định mới: **Email qua Gmail SMTP**. Telegram chỉ là tùy chọn, mặc định tắt; không triển khai ntfy. Đây là nền tảng thông báo tương đương về chức năng cảnh báo từ xa trong phạm vi đồ án. **Email đã PASS gửi và nhận thật trên Wokwi**: 8 thư trong đúng Gmail Inbox, E01–E05, HYSTERESIS/DRAIN/MANUAL, 0 lỗi SMTP; chống spam qua 20 mẫu mới trong 38,19 giây. Xem bằng chứng trong [báo cáo](final-07-08/REPORT.md). Kết quả này không thay thế gate browser/render còn thiếu.
 
 ## Kiến trúc và sự kiện

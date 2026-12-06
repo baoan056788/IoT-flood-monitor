@@ -92,7 +92,7 @@ collect.mqttIn("collect", 0, "collect", "Collect service", "Vào collect; ra app
 const collectFunction = nodes.find(n => n.id === "tab_collect_collect");
 collectFunction.outputs = 2;
 collectFunction.wires.push(["live_notifications"]);
-nodes.push({id:"live_notifications",type:"function",z:"tab_collect",name:"Email LIVE events (Telegram optional)",func:functionCode("notifications"),outputs:0,
+nodes.push({id:"live_notifications",type:"function",z:"tab_collect",name:"Telegram LIVE events",func:functionCode("notifications"),outputs:0,
   timeout:0,noerr:0,initialize:"",finalize:"",libs:[],x:820,y:230,wires:[]});
 
 const control = tab("tab_control", "3. Control", "Bước 3a/3d: chuyển yêu cầu của web thành lệnh có key, theo dõi ack.");
