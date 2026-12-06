@@ -1,4 +1,7 @@
-param([string]$ConfigDirectory = (Join-Path $env:LOCALAPPDATA 'IoT-Final11'))
+param(
+    [string]$ConfigDirectory = (Join-Path $env:LOCALAPPDATA 'IoT-Final11'),
+    [switch]$ManagedLive
+)
 
 $ErrorActionPreference = 'Stop'
 $workspace = (Resolve-Path $ConfigDirectory).Path
@@ -51,7 +54,8 @@ try {
     if (-not $locked) { throw 'Cloud tunnel supervisor is already running.' }
     $relayProcess = $null
     $sshProcess = $null
-    while ($true) {
+    $stopFile = Join-Path $workspace 'live-tunnel.stop'
+    while (-not $ManagedLive -or -not (Test-Path -LiteralPath $stopFile)) {
         $front = Find-Listener 28872
         $back = Find-Listener 28873
         Check-Owner $front 'node.exe' @($relay)
