@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập · Hệ thống IoT</title>
+  <link rel="stylesheet" href="/login/login.css">
+  <script src="/login/login.js" defer></script>
+</head>
+<body>
+  <header class="band">
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10l9-7 9 7v11H3z"/><path d="M5 16c2-2 3-2 5 0s3 2 5 0 3-2 4-1"/></svg>
+      <div><strong>HỆ THỐNG <b>IOT</b></strong><span>Cảnh báo ngập tầng hầm &amp; tự bơm</span></div></div>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="heading">
+      <svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+      <h1 id="heading">Đăng nhập</h1>
+      <p class="intro">Truy cập bảng điều khiển giám sát tầng hầm.</p>
+      <form id="login" method="post" action="/api/auth/login">
+        <label for="username">Tên đăng nhập</label>
+        <input id="username" name="username" autocomplete="username" maxlength="64" required>
+        <label for="password">Mật khẩu</label>
+        <div class="password">
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="reveal" id="reveal" type="button" aria-controls="password" aria-pressed="false">Hiện</button>
+        </div>
+        <p id="message" role="status" aria-live="polite" hidden></p>
+        <button class="submit" type="submit">Đăng nhập</button>
+      </form>
+    </section>
+  </main>
+  <footer>HUIT — Nhóm 03</footer>
+</body>
+</html>

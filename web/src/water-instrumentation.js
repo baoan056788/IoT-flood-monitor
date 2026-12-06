@@ -105,6 +105,10 @@ export function createWaterInstrumentation(scene, host) {
     group.add(m);
     splash.push(m);
   }
+  const top = waterSurfaceHeight(100);
+  gaugeBack.scale.y = top - WATER.bottom + 0.08;
+  gaugeBack.position.y = (top + WATER.bottom) / 2;
+  for (const { percent, mesh } of gaugeMarks) mesh.position.y = waterSurfaceHeight(percent);
   let prev = null;
   let previousSource;
   const metres = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -113,10 +117,6 @@ export function createWaterInstrumentation(scene, host) {
       const level = s.waterLevel;
       overlay.hidden=level==null;overlay.querySelector("i").style.top=`${100-(level??0)}%`;overlay.querySelector("b").textContent=`${s.source} · ${level?.toFixed(1)??"—"}%`;
       if (s.source !== previousSource) {
-        const top = waterSurfaceHeight(100, s.source);
-        gaugeBack.scale.y = top - WATER.bottom + 0.08;
-        gaugeBack.position.y = (top + WATER.bottom) / 2;
-        for (const { percent, mesh } of gaugeMarks) mesh.position.y = waterSurfaceHeight(percent, s.source);
         overlay.querySelector("small").textContent = s.source === "DEMO" ? "Thang ngập chuẩn hóa" : "Phần trăm cảm biến";
         previousSource = s.source;
         prev = null;
@@ -128,16 +128,17 @@ export function createWaterInstrumentation(scene, host) {
         tick.visible = explain && percent != null;
         pumpMarks[index].hidden = percent == null;
         if (percent != null) {
-          tick.position.y = waterSurfaceHeight(percent, s.source);
+          tick.position.y = waterSurfaceHeight(percent);
           pumpMarks[index].style.top = (100 - percent) + "%";
         }
       });
       const pumpText = pair ? "Bơm · Bật " + pair.pumpOnThreshold + "% / Tắt " + pair.pumpOffThreshold + "%" : "";
       if (pumpLabel.textContent !== pumpText) pumpLabel.textContent = pumpText;
-      const h = waterSurfaceHeight(level, s.source);
-      note.textContent = s.source === "DEMO"
-        ? `DEMO · ${level <= 0 ? "Khô" : h <= WATER.floor ? "Nước trong hố thu" : "Trên sàn " + metres.format(h - WATER.floor) + " m"} · 100% = ${metres.format(waterSurfaceHeight(100, "DEMO") - WATER.floor)} m trên sàn`
-        : "LIVE · % từ ESP32. Chiều cao 3D chỉ minh họa, chưa hiệu chuẩn.";
+      const h = waterSurfaceHeight(level);
+      const depthText = level == null ? "Chờ dữ liệu"
+        : level <= 0 ? "Khô" : h <= WATER.floor ? "Nước trong hố thu"
+        : "Trên sàn " + metres.format(h - WATER.floor) + " m";
+      note.textContent = `${s.source} · ${depthText} · Thang 3D: 100% = ${metres.format(top - WATER.floor)} m trên sàn`;
       const flow = flowVisible(s),
         t = s.simulationTime || 0;
       gaugeBack.visible = explain;

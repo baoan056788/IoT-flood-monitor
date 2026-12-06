@@ -1,0 +1,27 @@
+[Unit]
+Description=IoT FINAL 11 Node-RED
+After=iot-gateway.service
+Requires=iot-gateway.service
+
+[Service]
+User=iot-flood
+Group=iot-flood
+EnvironmentFile=/etc/iot-final11/node-red.env
+Environment=MQTT_HOST=127.0.0.1 MQTT_PORT=28870 NODE_RED_HOST=127.0.0.1 NODE_RED_PORT=1881
+Environment=NODE_RED_FLOW_FILE=/opt/iot-final11/node-red/flows.json
+Environment=NODE_RED_TELEGRAM_SETTINGS_FILE=/var/lib/iot-final11/telegram-settings.json
+WorkingDirectory=/opt/iot-final11/node-red
+ExecStart=/usr/local/bin/node --dns-result-order=ipv4first --no-network-family-autoselection /opt/iot-final11/node-red/node_modules/node-red/red.js -u /var/lib/iot-final11 -s /opt/iot-final11/node-red/settings.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=iot-final11
+MemoryMax=680M
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=100
+
+[Install]
+WantedBy=multi-user.target

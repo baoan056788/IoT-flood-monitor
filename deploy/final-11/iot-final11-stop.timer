@@ -1,0 +1,10 @@
+[Unit]
+Description=IoT FINAL 11 demo shutdown
+
+[Timer]
+OnCalendar=2026-12-20 12:00:00 UTC
+Persistent=true
+Unit=iot-final11-stop.service
+
+[Install]
+WantedBy=timers.target

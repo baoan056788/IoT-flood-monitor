@@ -2,6 +2,7 @@ import { DemoDirector } from "./demo-director.js";
 import { EventNotices } from "./notifications.js";
 import "./telegram-settings.css";
 import { mountTelegramSettings } from "./telegram-settings.js";
+import { mountWebAccount } from "./web-account.js";
 import { createDemoNotificationPublisher } from "./demo-notifications.js";
 import { decisionText, sensorText } from "./water-model.js";
 import { DEFAULT_THRESHOLDS, loadDemoThresholds, saveDemoThresholds, hysteresisRule } from "./hysteresis.js";
@@ -135,6 +136,7 @@ const telegramCard = mountTelegramSettings({
   onSettings: demoNotifications.configure,
 });
 $("#events-card").before(telegramCard);
+telegramCard.dataset.operatorOnly = "";
 const telemetryCard = document.createElement("section");
 telemetryCard.id = "telemetry-card";
 telemetryCard.className = "card live-telemetry";
@@ -322,7 +324,12 @@ function switchSource(next) {
   renderDetail();
 }
 $("#demo").onclick = () => switchSource("DEMO");
-$("#live").onclick = () => switchSource("LIVE");
+$("#live").onclick = () => {
+  switchSource("LIVE");
+  if (import.meta.env.VITE_WEB_SESSION === "true" && import.meta.env.VITE_MQTT_ENDPOINT && !live.client) {
+    connectLive();
+  }
+};
 $("#start").onclick = () => {
   const scenario = $("#scenario").value;
   if (scenario === "free" || sim.controlMode === "MANUAL") {
@@ -430,7 +437,7 @@ $("#explain").onclick = () => {
   $("#explanation").hidden = !explain;
   $("#explain").classList.toggle("active", explain);
 };
-$("#connect").onclick = () => {
+function connectLive() {
   if (source !== "LIVE") {
     $("#connection-error").textContent = "Chọn LIVE trước khi kết nối telemetry.";
     return;
@@ -442,7 +449,8 @@ $("#connect").onclick = () => {
     live.error = e.message;
     $("#connection-error").textContent = e.message;
   }
-};
+}
+$("#connect").onclick = connectLive;
 $("#disconnect").onclick = () => live.disconnect();
 // Control GUI: gửi yêu cầu cho Node-RED; Node-RED kèm session key và chuyển xuống ESP32.
 let controlError = "";
@@ -580,6 +588,7 @@ function render() {
   if (liveMode) renderLive(s);
   const modeChoices = $(liveMode ? "#live-hysteresis" : "#auto").parentElement;
   if (modeChoices.nextElementSibling !== thresholdControls.element) modeChoices.after(thresholdControls.element);
+  thresholdControls.element.dataset.liveThresholds = String(liveMode);
   const selectedHysteresis = liveMode ? live.thresholdsSelected : s.controlMode === "AUTO" && s.autoStrategy === "HYSTERESIS";
   thresholdControls.update(source, s.thresholds,
     liveMode ? live.controlBlocker("SET_THRESHOLDS", s.thresholds ?? DEFAULT_THRESHOLDS) : null,
@@ -701,6 +710,19 @@ function frame(now) {
     ui = now;
   }
   requestAnimationFrame(frame);
+}
+if (import.meta.env.VITE_WEB_SESSION === "true") {
+  void mountWebAccount(document.querySelector("header"), () => live.disconnect());
+  for (const selector of ["#live-pump-on", "#live-pump-off", "#live-hysteresis", "#live-drain"]) {
+    $(selector).dataset.operatorOnly = "";
+  }
+}
+const mobileView = new URLSearchParams(location.search).get("mobile");
+if (import.meta.env.VITE_MQTT_ENDPOINT && mobileView === "live") {
+  switchSource("LIVE");
+  connectLive();
+} else if (mobileView === "telegram") {
+  requestAnimationFrame(() => telegramCard.scrollIntoView({ block: "start" }));
 }
 render();
 requestAnimationFrame(frame);

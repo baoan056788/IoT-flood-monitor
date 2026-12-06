@@ -91,7 +91,10 @@ export function makeThresholdControls({ save, describe }) {
       }
       if (request) {
         status = commandStatus(request);
-        if (status === "APPLIED") setDraft(nextConfirmed ?? request.thresholds);
+        if (status === "APPLIED") {
+          setDraft(nextConfirmed ?? request.thresholds);
+          request = null;
+        }
       }
       if (!dirty && nextConfirmed && !sameThresholds(confirmed, nextConfirmed)) setDraft(nextConfirmed);
       confirmed = nextConfirmed;

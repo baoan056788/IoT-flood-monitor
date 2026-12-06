@@ -1,6 +1,6 @@
 import { DEFAULT_THRESHOLDS, hysteresisRule } from "./hysteresis.js";
 
-// Legacy sensor proxy used in LIVE and for the existing controller reference volume.
+// Hình học tham chiếu phục vụ quy đổi thể tích của mô phỏng.
 export const WATER = Object.freeze({
   floor: 0.04,
   bottom: -0.56,
@@ -16,8 +16,8 @@ export const clampLevel = (n) =>
 export const levelToHeight = (n) =>
   WATER.bottom + (clampLevel(n) / 100) * (WATER.top - WATER.bottom);
 
-// The GLB is a cutaway. Contain the displayed volume inside its interior faces.
-export const DEMO_FLOOD = Object.freeze({
+// Giới hạn hiển thị nước theo mặt trong của mô hình cắt lớp.
+export const FLOOD_GEOMETRY = Object.freeze({
   width: 10.1,
   length: 8.1,
   pitFullAt: 10,
@@ -25,17 +25,23 @@ export const DEMO_FLOOD = Object.freeze({
   waveAmplitude: 0.012,
 });
 
-export function waterSurfaceHeight(level, source) {
-  if (source !== "DEMO") return levelToHeight(level);
+// Thang hiển thị chung lấp hố thu trước khi nước dâng trên sàn.
+export function waterSurfaceHeight(level) {
   const p = clampLevel(level);
-  const { pitFullAt, top } = DEMO_FLOOD;
+  const { pitFullAt, top } = FLOOD_GEOMETRY;
   if (p < pitFullAt) return WATER.bottom + (WATER.floor - WATER.bottom) * (p / pitFullAt);
-  return WATER.floor + (top - WATER.floor) * ((p - pitFullAt) / (100 - pitFullAt));
+  // Từ mốc một phần tư, độ sâu trên sàn tỷ lệ với phần trăm.
+  const shallowLevel = 25;
+  const depthRatio = p < shallowLevel
+    ? (shallowLevel / 100) * ((p - pitFullAt) / (shallowLevel - pitFullAt))
+    : p / 100;
+  return WATER.floor + (top - WATER.floor) * depthRatio;
 }
 
 export function waterWaveAmplitude(height) {
-  return Math.min(DEMO_FLOOD.waveAmplitude, Math.max(0, height - WATER.floor));
+  return Math.min(FLOOD_GEOMETRY.waveAmplitude, Math.max(0, height - WATER.floor));
 }
+// Dưới sàn dùng diện tích hố thu, trên sàn cộng thể tích theo diện tích tầng hầm.
 export function levelToVolume(n) {
   const h = levelToHeight(n);
   return (

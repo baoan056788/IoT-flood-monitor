@@ -1,0 +1,6 @@
+[Unit]
+Description=Stop the IoT FINAL 11 guest after the demo
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl poweroff

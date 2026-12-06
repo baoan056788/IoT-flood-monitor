@@ -1,5 +1,5 @@
 import {constrainCamera} from './camera-bounds.js';
-import { WATER, DEMO_FLOOD, waterSurfaceHeight, waterWaveAmplitude, flowVisible } from "./water-model.js";
+import { WATER, FLOOD_GEOMETRY, waterSurfaceHeight, waterWaveAmplitude, flowVisible } from "./water-model.js";
 import { createWaterInstrumentation } from "./water-instrumentation.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -319,9 +319,9 @@ export function createScene(host, onSelect) {
     depthWrite: false,
     side: T.DoubleSide,
   });
-  const volume = box(DEMO_FLOOD.width, 1, DEMO_FLOOD.length, 0, 0.5, 0, waterMat);
+  const volume = box(FLOOD_GEOMETRY.width, 1, FLOOD_GEOMETRY.length, 0, 0.5, 0, waterMat);
   volume.castShadow = false;
-  const waterGeo = new T.PlaneGeometry(DEMO_FLOOD.width, DEMO_FLOOD.length, 70, 55);
+  const waterGeo = new T.PlaneGeometry(FLOOD_GEOMETRY.width, FLOOD_GEOMETRY.length, 70, 55);
   waterGeo.rotateX(-Math.PI / 2);
   const waterNormal = new T.TextureLoader().load("/assets/water-normal.png");
   waterNormal.wrapS = waterNormal.wrapT = T.RepeatWrapping;
@@ -492,7 +492,7 @@ export function createScene(host, onSelect) {
   function update(s, dt, explain) {
     const t = s.simulationTime || 0,
       level = s.waterLevel ?? 0;
-    const height = waterSurfaceHeight(level, s.source);
+    const height = waterSurfaceHeight(level);
     const h = Math.max(0.001, height - WATER.floor);
     const flowing = flowVisible(s);
     instrumentation.update(s, camera, explain);

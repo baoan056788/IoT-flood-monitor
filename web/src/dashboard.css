@@ -240,3 +240,9 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
   .dashboard .stat strong { font-size: 12px; }
   #chart text { font-size: 16px; }
 }
+
+.web-account { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; color: #fff; font-size: .82rem; }
+.web-account button { border: 1px solid #f2ea1e; border-radius: 7px; background: transparent; color: #f2ea1e; padding: 6px 10px; }
+.web-account small { color: #ffdfb4; }
+html[data-web-role="viewer"] [data-operator-only],
+html[data-web-role="viewer"] [data-live-thresholds="true"] { display: none !important; }

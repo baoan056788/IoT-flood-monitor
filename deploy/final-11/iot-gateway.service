@@ -1,0 +1,24 @@
+[Unit]
+Description=IoT FINAL 11 MQTT and mobile gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=iot-flood
+Group=iot-flood
+SupplementaryGroups=www-data
+EnvironmentFile=/etc/iot-final11/gateway.env
+WorkingDirectory=/opt/iot-final11
+ExecStart=/usr/local/bin/node /opt/iot-final11/node-red/cloud/gateway.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryMax=350M
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=100
+
+[Install]
+WantedBy=multi-user.target

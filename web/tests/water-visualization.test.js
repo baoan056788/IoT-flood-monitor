@@ -1,23 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { WATER, DEMO_FLOOD, waterSurfaceHeight, waterWaveAmplitude, levelToHeight } from "../src/water-model.js";
+import { WATER, FLOOD_GEOMETRY, waterSurfaceHeight, waterWaveAmplitude, levelToHeight } from "../src/water-model.js";
 import { DT, Simulation } from "../src/simulation.js";
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 
-test("DEMO surface rises continuously from dry sump to bounded garage flood", () => {
-  const milestones = [[0, -.56], [10, .04], [25, .5166666667], [40, .9933333333], [50, 1.3111111111], [70, 1.9466666667], [85, 2.4233333333], [100, 2.9]];
-  for (const [level, y] of milestones) near(waterSurfaceHeight(level, "DEMO"), y);
-  assert.equal(waterSurfaceHeight(10, "DEMO"), WATER.floor);
+test("Shared surface rises continuously from dry sump to bounded garage flood", () => {
+  const milestones = [[0, -.56], [10, .04], [25, .755], [40, 1.184], [50, 1.47], [70, 2.042], [75, 2.185], [90, 2.614], [97.75, 2.83565], [100, 2.9]];
+  for (const [level, y] of milestones) near(waterSurfaceHeight(level), y);
+  assert.equal(waterSurfaceHeight(10), WATER.floor);
   for (let i = 1; i <= 1000; i++) {
-    const h = waterSurfaceHeight(i / 10, "DEMO");
-    assert.ok(h > waterSurfaceHeight((i - 1) / 10, "DEMO"));
+    const h = waterSurfaceHeight(i / 10);
+    assert.ok(h > waterSurfaceHeight((i - 1) / 10));
     assert.ok(h + waterWaveAmplitude(h) < 3.1225); // Lowest measured ceiling fixture.
     if (h > WATER.floor) assert.ok(h - waterWaveAmplitude(h) >= WATER.floor - 1e-10);
   }
-  assert.equal(DEMO_FLOOD.width / 2, 5.05);
-  assert.equal(DEMO_FLOOD.length / 2, 4.05);
-  for (const [level] of milestones) assert.equal(waterSurfaceHeight(level, "LIVE"), levelToHeight(level));
+  assert.equal(FLOOD_GEOMETRY.width / 2, 5.05);
+  assert.equal(FLOOD_GEOMETRY.length / 2, 4.05);
+  near(levelToHeight(100), 0.64); // The simulation volume scale retains its reference height.
 });
 
 test("partial and saturated ticks account for excess and retain DRAIN control", () => {
