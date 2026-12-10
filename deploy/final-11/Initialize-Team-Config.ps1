@@ -3,9 +3,10 @@ param(
     [Parameter(Mandatory)][string]$ConnectionFile,
     [Parameter(Mandatory)][string]$TrustedHostKeyFile,
     [Parameter(Mandatory)][ValidatePattern('^SHA256:[A-Za-z0-9+/]{43}$')][string]$HostFingerprint,
-    [Parameter(Mandatory)][securestring]$DevicePassword,
+    [securestring]$DevicePassword,
     [ValidatePattern('^[a-zA-Z0-9_-]{1,48}$')][string]$DeviceId = 'esp32-01',
-    [securestring]$ControllerToken
+    [securestring]$ControllerToken,
+    [switch]$AccessOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,14 +18,13 @@ $workspace = Join-Path $runtime 'wokwi-cloud'
 $controllerState = Join-Path $runtime 'simulation-controller'
 $controllerConfig = Join-Path $controllerState 'cloud-control.json'
 $controllerPython = Join-Path $runtime 'final12-venv/Scripts/python.exe'
-if ((Test-Path -LiteralPath $configPath) -or (Test-Path -LiteralPath $workspace) -or
-    (Test-Path -LiteralPath (Join-Path $runtime 'known_hosts')) -or (Test-Path -LiteralPath $controllerConfig)) {
+$installedHostKey = Join-Path $runtime 'known_hosts'
+$existing = Test-Path -LiteralPath $configPath
+if ((Test-Path -LiteralPath $workspace) -or (Test-Path -LiteralPath $controllerConfig) -or
+    ($existing -ne (Test-Path -LiteralPath $installedHostKey))) {
     throw 'Existing LIVE setup found. Provision on the new laptop or archive the stopped local setup first.'
 }
-if (-not (Test-Path -LiteralPath $controllerPython)) { throw 'Run Setup-Team-Environment.ps1 first.' }
-& $controllerPython -c "import serial, comtypes"
-if ($LASTEXITCODE) { throw 'Python controller dependencies are unavailable.' }
-$pio = Get-TeamPlatformIO
+if ($AccessOnly -and ($DevicePassword -or $ControllerToken)) { throw 'Access-only setup requires no device or controller credentials.' }
 
 $null = New-Item -ItemType Directory -Path $runtime -Force
 $stage = Join-Path $runtime ('provision-' + [guid]::NewGuid())
@@ -35,6 +35,7 @@ try {
     if (-not $config.Team -or -not [IO.Path]::IsPathFullyQualified($config.KeyPath)) {
         throw 'Set SshUser and an absolute KeyPath in the connection file.'
     }
+    if (-not $AccessOnly) { Assert-TeamLiveEnabled $config }
     $hostName = if ($config.SshPort -eq 22) { $config.Host } else { "[$($config.Host)]:$($config.SshPort)" }
     $hostEntries = @(& ssh-keygen.exe -F $hostName -f $TrustedHostKeyFile | Where-Object { $_ -notmatch '^#' })
     if ($LASTEXITCODE -or -not $hostEntries) { throw 'Trusted host-key file contains no entry for the configured SSH host.' }
@@ -45,6 +46,28 @@ try {
         if ($LASTEXITCODE -eq 0 -and $fingerprint[1] -ceq $HostFingerprint) { break }
     }
     if ($fingerprint[1] -cne $HostFingerprint) { throw 'The SSH host key does not match the approved fingerprint.' }
+
+    if ($existing) {
+        $current = Read-TeamConfig $runtime
+        if ($current.MemberLiveEnabled -or $current.Host -cne $config.Host -or $current.User -cne $config.User -or
+            $current.SshPort -ne $config.SshPort -or $current.KeyPath -cne $config.KeyPath -or
+            (Get-FileHash -LiteralPath $installedHostKey).Hash -cne (Get-FileHash -LiteralPath $hostKey).Hash) {
+            throw 'Existing SSH identity or host pin differs. Archive the stopped local setup first.'
+        }
+    }
+    if ($AccessOnly) {
+        if ($config.MemberLiveEnabled) { throw 'Access-only setup requires MemberLiveEnabled to be false.' }
+        Get-TeamRemoteStatus $config
+        if (-not $existing) { Move-Item -LiteralPath $hostKey -Destination $installedHostKey }
+        Move-Item -LiteralPath (Join-Path $stage 'deployment.json') -Destination $configPath -Force:$existing
+        Write-Output 'Scoped SSH status verified. Use Open-NodeRED-Editor.ps1 to check Editor access.'
+        return
+    }
+    if (-not $DevicePassword) { throw 'A provisioned device password is required for a LIVE workspace.' }
+    if (-not (Test-Path -LiteralPath $controllerPython)) { throw 'Run Setup-Team-Environment.ps1 first.' }
+    & $controllerPython -c "import serial, comtypes"
+    if ($LASTEXITCODE) { throw 'Python controller dependencies are unavailable.' }
+    $pio = Get-TeamPlatformIO
 
     $argsForSsh = @(Get-TeamForwardArguments $config $config.SshLocalPort $config.BrokerPort)
     $probe = Start-Process ssh.exe -ArgumentList $argsForSsh -WindowStyle Hidden -PassThru
@@ -60,7 +83,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'platformio.ini'), (Join-Path $root 'src'), (Join-Path $root 'include') -Destination $build.FullName -Recurse
     $header = Join-Path $build.FullName 'include/secrets.h'
     $plaintext = [Net.NetworkCredential]::new('', $DevicePassword).Password
-    if ($plaintext -cnotmatch '^[A-Za-z0-9_-]{16,96}$') { throw 'Use a provisioned base64url device password (16–96 characters).' }
+    if ($plaintext -cnotmatch '^[A-Za-z0-9_-]{12,96}$') { throw 'Use the provisioned base64url device password (12–96 characters).' }
     Set-Content -LiteralPath $header -Encoding ascii -Value @('#pragma once',
         ('#define DEVICE_ID "{0}"' -f $DeviceId), ('#define DEVICE_PASSWD "{0}"' -f $plaintext))
     Remove-Variable plaintext
@@ -85,11 +108,11 @@ try {
         $null = New-Item -ItemType Directory -Path $controllerState -Force
     }
     Move-Item -LiteralPath $ready.FullName -Destination $workspace
-    Move-Item -LiteralPath $hostKey -Destination (Join-Path $runtime 'known_hosts')
+    if (-not $existing) { Move-Item -LiteralPath $hostKey -Destination $installedHostKey }
     if ($ControllerToken) {
         Move-Item -LiteralPath (Join-Path $stage 'cloud-control.json') -Destination $controllerConfig
     }
-    Move-Item -LiteralPath (Join-Path $stage 'deployment.json') -Destination $configPath
+    Move-Item -LiteralPath (Join-Path $stage 'deployment.json') -Destination $configPath -Force:$existing
     Write-Output "Wokwi Cloud workspace ready at $workspace. Start it only after the team confirms the previous producer is offline."
 } finally {
     # This is a uniquely named staging directory under the current user's local runtime.

@@ -4,9 +4,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Live-Processes.ps1')
 
 Invoke-LiveLifecycle {
+    $config = Get-LiveConnection
+    Assert-TeamLiveEnabled $config
     $wokwi = (Resolve-Path (Join-Path $liveDirectory 'wokwi-cloud')).Path
     $null = Get-Item (Join-Path $wokwi 'wokwi.toml')
-    $config = Get-LiveConnection
     $null = Get-TeamForwardArguments $config $config.SshLocalPort $config.BrokerPort
     $processes = @(Get-LiveProcesses)
     $isRunning = @(Find-LiveComponent $processes 'Controller')

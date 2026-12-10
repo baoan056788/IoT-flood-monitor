@@ -1,6 +1,6 @@
 # Bắt đầu vận hành IoT Flood Monitor
 
-Bản này ghi quy trình cho thời điểm chủ dự án cấp quyền và xác nhận phiên bàn giao. Đọc [trạng thái hiện tại](FINAL_TEAM_HANDOVER_REPORT.md) trước khi bật LIVE.
+Đọc [trạng thái hiện tại](FINAL_TEAM_HANDOVER_REPORT.md) trước khi bắt đầu. Thành viên có thể clone và cài công cụ ngay. Sau khi chủ dự án cấp quyền riêng, cấu hình Editor/kiểm tra dịch vụ bằng chế độ AccessOnly. Ca Wokwi LIVE cần quyền MQTT giới hạn được nghiệm thu riêng.
 
 1. **GitHub** — Đăng nhập GitHub bằng tài khoản riêng và xác nhận quyền truy cập repo private. Hỏi chủ dự án nhánh hoặc tag đã duyệt.
 2. **Clone** — Mở PowerShell 7 và chạy:
@@ -18,8 +18,8 @@ Bản này ghi quy trình cho thời điểm chủ dự án cấp quyền và x�
    ~~~
 
 4. **Nhận cấu hình riêng** — Chủ dự án cấp AWS theo [quyền AWS](05_AWS_ACCESS_CONTROL.md) và tunnel theo [SSH và Editor](06_SSH_AND_NODE_RED_ACCESS.md). Tạo cặp khóa trên laptop. Nhận file host key tin cậy và xác nhận fingerprint qua kênh riêng.
-5. **Khởi tạo workspace** — Điền file deployment từ mẫu ngoài repo. Chạy [lệnh Initialize](08_WINDOWS_SETUP.md) và nhập bí mật qua lời nhắc bảo mật.
-6. **Nhận ca LIVE** — Xác nhận trong kênh nhóm rằng người trước đã tắt simulator, cloud đã hết dữ liệu mới và bạn là người duy nhất nhận ca. Chạy:
+5. **Khởi tạo quyền truy cập** — Điền file kết nối ngoài repo. Chạy Initialize-Team-Config.ps1 -AccessOnly theo [hướng dẫn Windows](08_WINDOWS_SETUP.md) và kiểm tra Editor. Chế độ này dùng SSH riêng và không cần mật khẩu thiết bị.
+6. **Nhận ca LIVE sau khi được duyệt** — Khởi tạo firmware và controller theo hướng dẫn Windows sau khi nhận cấu hình LIVE riêng. Xác nhận trong kênh nhóm rằng người trước đã tắt simulator, cloud đã hết dữ liệu mới và bạn là người duy nhất nhận ca. Chạy:
 
    ~~~powershell
    ./deploy/final-11/Start-IoT-LIVE.ps1 -ConfirmProducerHandover

@@ -1,0 +1,2 @@
+# Install with mode 0440 after visudo -cf validation. Empty arguments are required.
+iot-luan2311,iot-vawntien ALL=(root) NOPASSWD: /usr/local/libexec/iot-member-diagnostics ""

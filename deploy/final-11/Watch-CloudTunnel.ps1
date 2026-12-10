@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Team-Config.ps1')
 $workspace = (Resolve-Path $ConfigDirectory).Path
 $config = Read-TeamConfig $workspace
+Assert-TeamLiveEnabled $config
 $relay = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'wokwi-tcp-relay.mjs')).Path
 $sshTarget = "$($config.User)@$($config.Host)"
 $forward = "127.0.0.1:$($config.SshLocalPort):127.0.0.1:$($config.BrokerPort)"

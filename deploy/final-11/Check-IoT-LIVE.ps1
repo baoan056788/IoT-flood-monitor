@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Cloud)
+param([switch]$Cloud, [switch]$RemoteStatus)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Live-Processes.ps1')
@@ -30,6 +30,11 @@ function New-Check([string]$Component, [string]$Status, [string]$Details) {
     [pscustomobject]@{Component=$Component; Status=$Status; Details=$Details}
 }
 
+$liveBlocked = $config.Team -and -not $config.MemberLiveEnabled
+if ($RemoteStatus) {
+    if (-not $config) { throw 'Initialize individual SSH access first.' }
+    Get-TeamRemoteStatus $config | ForEach-Object { Write-Information $_ -InformationAction Continue }
+}
 $webStatus = 'NOT_TESTED'
 $webDetails = 'Run with -Cloud to check the HTTPS entry point.'
 if ($Cloud -and $config) {
@@ -49,7 +54,7 @@ if ($Cloud -and $config) {
 New-Check 'AWS EC2' 'NOT_TESTED' 'Verify instance state with an authorized AWS identity.'
 New-Check 'Gateway' 'NOT_TESTED' 'Check the service or an authenticated client.'
 New-Check 'Nginx/HTTPS' $webStatus $webDetails
-New-Check 'MQTT Broker' 'NOT_TESTED' 'Verify the private broker during an authorized LIVE session.'
+New-Check 'MQTT Broker' $(if ($liveBlocked) {'BLOCKED'} else {'NOT_TESTED'}) 'Member LIVE requires a scoped route to the private broker.'
 New-Check 'Node-RED' 'NOT_TESTED' 'Verify via an authenticated Editor tunnel or service status.'
 New-Check 'SSH Tunnel' $(if (-not $processAccess) {'BLOCKED'} elseif ($tunnel) {'PASS'} else {'FAIL'}) "Check listener ownership on port $tunnelPort with local process access."
 New-Check 'TCP Relay' $(if (-not $processAccess) {'BLOCKED'} elseif ($relay) {'PASS'} else {'FAIL'}) 'Check listener ownership on port 28872 with local process access.'

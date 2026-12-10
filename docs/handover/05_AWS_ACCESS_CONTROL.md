@@ -4,7 +4,8 @@
 |---|---|
 | Chủ dự án | Cấp và thu hồi quyền, xem audit, phê duyệt deploy, start/stop và rollback. |
 | Thành viên xem | DescribeInstances và DescribeInstanceStatus tại Sydney nếu cần xem AWS. Web/Mobile dùng tài khoản Viewer riêng. |
-| Thành viên trực LIVE | Quyền xem như trên, tunnel Linux riêng, Web/Mobile Operator theo quyết định chủ dự án. Chỉ thêm StartInstances/StopInstances đúng EC2 đồ án khi được duyệt. |
+| luan2311 | Phạm vi vận hành được duyệt gồm xem EC2, Start/Stop đúng instance đồ án và xem trạng thái/đếm cảnh báo dịch vụ qua SSH riêng. Chờ xác nhận ánh xạ danh tính và cấp quyền thật. |
+| vawntien | Cùng phạm vi được duyệt. Chờ xác nhận ánh xạ danh tính và cấp quyền thật. |
 | Người sửa flow | Chủ dự án xác định riêng. Quyền Deploy trong Node-RED có ảnh hưởng production. |
 
 [Mẫu IAM policy](../../deploy/final-11/aws-operator-policy.example.json) giới hạn quyền Start/Stop bằng instance ARN và region. Điền account ID đã xác minh trước khi dùng. Hai hành động Describe sử dụng Resource * vì EC2 không hỗ trợ giới hạn instance cho các action này. Giới hạn theo region vẫn cho thấy metadata các instance Sydney mà tài khoản có quyền liệt kê. Nếu phạm vi đó không phù hợp, bỏ hai Describe action và cung cấp trạng thái từ nguồn vận hành do chủ dự án quản lý. [Tham chiếu quyền EC2](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ec2.html)
@@ -17,6 +18,7 @@ Sau khi chủ dự án định danh người dùng, xác nhận bằng một phi
 aws sts get-caller-identity --profile iot-member
 aws ec2 describe-instance-status --instance-ids i-0a8fcd50075d9a083 --include-all-instances --region ap-southeast-2 --profile iot-member
 aws ec2 start-instances --instance-ids i-0a8fcd50075d9a083 --dry-run --region ap-southeast-2 --profile iot-member
+aws ec2 stop-instances --instance-ids i-0a8fcd50075d9a083 --dry-run --region ap-southeast-2 --profile iot-member
 ~~~
 
-Checkpoint đang chờ xác nhận ánh xạ hai email AWS đã nhận với hai tài khoản GitHub, quyền Start/Stop nếu có, SSH public key và vai trò ứng dụng. IAM/Identity Center chưa được thay đổi. Rollback quyền bằng cách gỡ assignment hoặc policy, thu hồi phiên theo cơ chế danh tính đang dùng và kiểm tra phiên mới bị từ chối.
+Chủ dự án đã duyệt phạm vi Start/Stop đúng i-0a8fcd50075d9a083 cho cả hai thành viên. Cần đối chiếu email với username và xác minh danh tính quản trị AWS có quyền cấp Identity Center hoặc IAM. Phiên tác vụ hiện có SSH của chủ dự án. Việc xác minh danh tính AWS và cấp permission set còn chờ. Chạy Access Analyzer trên bản JSON đã thay account ID trước khi gán. Rollback bằng cách gỡ assignment, thu hồi phiên theo cơ chế danh tính đang dùng và thử phiên mới.

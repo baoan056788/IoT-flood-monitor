@@ -1,9 +1,19 @@
 {
-  "auditDateAsiaBangkok": "2026-12-10",
+  "auditDateAsiaBangkok": "2026-12-11",
   "instanceId": "i-0a8fcd50075d9a083",
   "region": "ap-southeast-2",
   "deploymentDirectory": "/opt/iot-final11",
   "runningGitCommit": null,
+  "webBuild": {
+    "VITE_WEB_SESSION": "true",
+    "VITE_MQTT_ENDPOINT": "wss://3-27-162-133.sslip.io/mqtt",
+    "entrypointAndMainJavaScriptReproduced": true
+  },
+  "nginxComparison": "Rendered hostname; active non-comment directive multiset matches repository template",
+  "systemdDropIns": {
+    "iot-gateway.service": ["95-history.conf", "96-simulation-controller.conf", "97-demo-history.conf"],
+    "iot-node-red.service": ["95-history.conf"]
+  },
   "files": {
     "node-red/cloud/gateway.mjs": "2dca486b4cf09dafaab34c5bf8225c95b781f59553728d29c2e6ce50b8e607f4",
     "node-red/flows.json": "31ee635e1e215d2acb08dee86b5cc25690ccfc0b3cd4a6946d022dad1b6d1adc",

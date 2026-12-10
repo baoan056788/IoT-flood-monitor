@@ -11,6 +11,23 @@ notepad $connection
 
 Điền SshHost, SshUser, KeyPath tuyệt đối và Origin theo thông tin được cấp. SshLocalPort là cổng tunnel trên Windows, BrokerPort là cổng nội bộ EC2. Giữ relay 28872 và RFC2217 4001 cho firmware và controller hiện tại. EditorPort là đích nội bộ đã cấp.
 
+## Kiểm tra dịch vụ và Editor
+
+Giữ MemberLiveEnabled là false và chọn EditorPort 1882 theo cấu hình bàn giao. Sau khi chủ dự án cấp SSH và bật proxy Editor, chạy:
+
+~~~powershell
+$trusted = Join-Path $env:USERPROFILE '.ssh/iot-hosts-approved'
+$fingerprint = Read-Host 'Fingerprint SHA256 do chu du an xac nhan'
+./deploy/final-11/Initialize-Team-Config.ps1 -AccessOnly -ConnectionFile $connection -TrustedHostKeyFile $trusted -HostFingerprint $fingerprint
+./deploy/final-11/Check-IoT-LIVE.ps1 -Cloud -RemoteStatus | Format-Table -AutoSize
+./deploy/final-11/Open-NodeRED-Editor.ps1 -ProbeOnly
+./deploy/final-11/Open-NodeRED-Editor.ps1
+~~~
+
+## Khởi tạo workspace LIVE sau khi có quyền MQTT
+
+Chỉ dùng file kết nối được chủ dự án xác nhận có đích MQTT giới hạn và MemberLiveEnabled=true. Việc này cần quyền từ server. Trên máy đã chạy AccessOnly, giữ cùng SSH user, key và fingerprint khi nâng cấp. Chưa phân phối firmware chứa mật khẩu hoặc token controller chừng nào đường MQTT giới hạn chưa được duyệt.
+
 ~~~powershell
 $trusted = Join-Path $env:USERPROFILE '.ssh/iot-hosts-approved'
 $fingerprint = Read-Host 'ED25519 SHA256 fingerprint do chu du an xac nhan'

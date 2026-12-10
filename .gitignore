@@ -52,6 +52,7 @@ cloud-control.json
 deployment.json
 known_hosts
 .handover-npm-cache/
+.handover02-cloud-build/
 node-red-editor-users.json
 web-account-roles.json
 /docs/**/evidence/

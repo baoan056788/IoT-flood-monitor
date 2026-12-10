@@ -8,10 +8,11 @@ function Read-TeamConfig([string]$Directory) {
         KnownHosts = Join-Path $Directory 'known_hosts'
         SshLocalPort = $raw.SshLocalPort ?? 28873
         BrokerPort = $raw.BrokerPort ?? 28870
-        EditorPort = $raw.EditorPort ?? 1881
+        EditorPort = $raw.EditorPort ?? $(if ($raw.SshUser) { 1882 } else { 1881 })
         EditorLocalPort = $raw.EditorLocalPort ?? 18881
         Origin = $raw.Origin ?? 'https://3-27-162-133.sslip.io'
         Team = $null -ne $raw.SshUser
+        MemberLiveEnabled = ($raw.MemberLiveEnabled -is [bool]) -and $raw.MemberLiveEnabled
     }
     if ($config.Host -notmatch '^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$' -or
         $config.User -cnotmatch '^[a-z_][a-z0-9_-]{0,31}$') { throw 'Invalid SSH host or user.' }
@@ -29,23 +30,44 @@ function Read-TeamConfig([string]$Directory) {
     if ($config.SshLocalPort -in 4001, 28872 -or $config.EditorLocalPort -in @(4001, 28872, $config.SshLocalPort)) {
         throw 'Local port conflicts with the Wokwi LIVE workspace.'
     }
+    if ($config.Team -and $config.EditorPort -eq 1881) {
+        throw 'Member Editor access requires the isolated proxy, not the Node-RED backend port.'
+    }
     return $config
 }
 
-function Get-TeamForwardArguments($Config, [int]$LocalPort, [int]$RemotePort) {
+function Get-TeamSshOptions($Config) {
     foreach ($file in $Config.KeyPath, $Config.KnownHosts) {
         if (-not $file -or $file -match '["\r\n]' -or -not (Test-Path -LiteralPath $file -PathType Leaf)) {
             throw 'SSH private key or pinned known_hosts file is missing or invalid.'
         }
     }
     @(
-        '-F', 'none', '-N', '-T', '-p', $Config.SshPort, '-L', "127.0.0.1:$($LocalPort):127.0.0.1:$RemotePort",
+        '-F', 'none', '-T', '-p', $Config.SshPort,
         '-i', ('"{0}"' -f $Config.KeyPath),
         '-o', ('UserKnownHostsFile="{0}"' -f $Config.KnownHosts),
         '-o', 'StrictHostKeyChecking=yes', '-o', 'ExitOnForwardFailure=yes',
         '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8',
-        '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2', "$($Config.User)@$($Config.Host)"
+        '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2'
     )
+}
+
+function Get-TeamForwardArguments($Config, [int]$LocalPort, [int]$RemotePort) {
+    $options = @(Get-TeamSshOptions $Config)
+    $options + @('-N', '-L', "127.0.0.1:$($LocalPort):127.0.0.1:$RemotePort", "$($Config.User)@$($Config.Host)")
+}
+
+function Get-TeamRemoteStatus($Config) {
+    $options = @(Get-TeamSshOptions $Config)
+    $options[[Array]::IndexOf($options, '-i') + 1] = $Config.KeyPath
+    & ssh.exe @options "$($Config.User)@$($Config.Host)" status
+    if ($LASTEXITCODE) { throw 'The scoped SSH status command failed. Confirm the individual access grant.' }
+}
+
+function Assert-TeamLiveEnabled($Config) {
+    if ($Config.Team -and -not $Config.MemberLiveEnabled) {
+        throw 'Member LIVE access is blocked until the project owner enables a scoped MQTT path.'
+    }
 }
 
 function Wait-TeamListener($Process, [int]$Port) {

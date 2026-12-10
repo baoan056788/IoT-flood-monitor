@@ -1,6 +1,6 @@
 # SSH và Node-RED Editor
 
-Giữ SSH hiện tại trong đợt bàn giao, vì SSM Agent đang chạy nhưng chưa xác minh managed node và Session Manager. Đường truyền LIVE dùng SSH local forwarding tới 127.0.0.1:28870. Editor hiện nghe 127.0.0.1:1881 và chưa bật xác thực ứng dụng. Script Editor từ chối phiên nếu endpoint xác thực chưa báo credentials.
+Giữ SSH hiện tại vì Session Manager chưa xác minh. Người giữ ca hiện tại dùng SSH forwarding tới 127.0.0.1:28870. Cổng Aedes này áp dụng quyền tin cậy nội bộ, không có ACL MQTT theo vai trò như kết nối Web/Mobile. Cùng với DEVICE_PASSWD hiện hành trong lịch sử Git, điều đó chặn cấp forwarding 28870 cho thành viên. Editor production nghe 127.0.0.1:1881 và chưa bật adminAuth.
 
 Từng thành viên tạo key với passphrase và chỉ gửi file .pub cho chủ dự án:
 
@@ -10,14 +10,12 @@ ssh-keygen -t ed25519 -f "$env:USERPROFILE/.ssh/iot-member-ed25519"
 
 Nạp khóa bằng ssh-agent cá nhân nếu dùng passphrase. Chủ dự án chia sẻ host key và ED25519 fingerprint qua kênh độc lập. Initialize tự so sánh fingerprint và SSH luôn bắt buộc StrictHostKeyChecking=yes.
 
-Phạm vi đề xuất để duyệt trên i-0a8fcd50075d9a083 là một user Linux riêng mỗi người, không sudo, khóa public riêng, tắt agent/X11/PTY/remote forwarding và chỉ cho phép local forwarding tới broker riêng. Ví dụ key options cho producer, áp dụng sau khi chủ dự án kiểm tra bằng sshd -t và thử deny:
+## Phạm vi chờ cài đặt
 
-~~~text
-restrict,port-forwarding,permitopen="127.0.0.1:28870",command="/usr/sbin/nologin" ssh-ed25519 <member-public-key>
-~~~
+- Hai tài khoản Linux riêng là iot-luan2311 và iot-vawntien. File public key do root quản lý trong /etc/ssh/iot-member-keys. Mẫu SSH giới hạn local forwarding tới 127.0.0.1:1882 và tắt shell tương tác, PTY, agent, X11, tunnel và forwarding Unix socket.
+- Lệnh SSH cố định status xem trạng thái Nginx, Gateway và Node-RED, cùng số dòng log warning trở lên trong một giờ. Mẫu sudoers chỉ chạy đúng helper root-owned, không có đối số. Thành viên không được nhập nội dung lệnh, tùy chọn journal hoặc đọc log thô.
+- Nginx listener 1882 bind loopback và chặn /api/ và /qa/. Gateway tiếp tục gọi Node-RED qua 1881. Owner có quyền Editor *, hai thành viên chỉ đọc. JSON gồm username, password là bcrypt hash, permissions là read hoặc *. [Xác thực Node-RED](https://nodered.org/docs/user-guide/runtime/securing-node-red)
 
-Chủ dự án giới hạn thêm ở Match User hoặc Match Group với AllowTcpForwarding local. Trước khi cấp Editor, dùng Node-RED adminAuth với tài khoản riêng, quyền read cho thành viên và * dành cho chủ dự án. Gateway còn gọi một số endpoint loopback cũ. Đưa Editor thành viên qua listener loopback dành riêng chỉ chuyển tiếp giao diện/Admin API cần thiết và chặn /qa/ cùng /api/notifications/ ở listener đó. Cấp forwarding riêng tới cổng listener này sau khi thử đăng nhập, đăng xuất, quyền đọc và từ chối Deploy. Cập nhật EditorPort theo cổng đã duyệt. [Xác thực Node-RED](https://nodered.org/docs/user-guide/runtime/securing-node-red)
+Lần cấp quyền đầu tiên cần [checkpoint triển khai chung](09_CLOUD_DEPLOYMENT.md). Sau triển khai, thử khóa riêng, lệnh status, login Editor, xem flow, ca từ chối Deploy, ca từ chối shell/SFTP và từ chối tunnel tới 1881/28870. Kiểm tra từ máy thành viên và đóng tunnel bằng Enter trong script hoặc khi PowerShell kết thúc.
 
-Trong repo, NODE_RED_EDITOR_USERS_FILE có thể trỏ tới JSON local chứa mảng username, password là bcrypt hash và permissions là read hoặc *. Tạo hash qua node-red admin hash-pw. Xác thực này chỉ có hiệu lực khi cấu hình và phiên bản tương ứng được chủ dự án triển khai.
-
-Rollback quyền bằng cách vô hiệu khóa/user và kết thúc riêng phiên SSH thành viên liên quan, kiểm tra khóa cũ bị từ chối, gỡ quyền Editor và thu hồi phiên ứng dụng. Kiểm tra lần lượt để giữ nguyên tunnel và producer hiện tại.
+Rollback bằng cách gỡ đúng authorized key, đóng phiên SSH của user liên quan, gỡ Editor account và thu hồi phiên ứng dụng. [Mẫu triển khai](../../deploy/final-11/member-access/)
