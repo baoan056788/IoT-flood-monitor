@@ -7,7 +7,7 @@
 | Windows | Git 2.51.0, Node 22.18.0, npm 10.9.3, Python 3.13.3, OpenSSH 9.5p2. Tìm thấy VS Code, PlatformIO extension 3.3.4, Wokwi extension 5.0.0, Flutter 3.41.6 và Android SDK 36.1.0. |
 | Runtime local | Tìm thấy thư mục %LOCALAPPDATA%\IoT-Final11\wokwi-cloud, TOML, BIN, ELF, JSON triển khai và controller. Chưa xác minh license Wokwi hoặc quyền sử dụng trên laptop khác. |
 | EC2 | SSH đã xác thực host key. IMDSv2 xác nhận i-0a8fcd50075d9a083, t3.small, private IP 172.31.4.231, ap-southeast-2. Có thể truy cập public IP 3.27.162.133. |
-| Mạng | Cấu hình local ghi sg-0425e73b3f232b2d7. Chưa đối chiếu ingress bằng AWS API. Trên EC2 Nginx nghe 80/443, OpenSSH nghe 22, Aedes 28870, Gateway 8091 và Node-RED 1881 chỉ bind loopback. |
+| Mạng | IMDSv2 xác nhận Security Group iot-final11-n03, sg-0425e73b3f232b2d7. Chưa đối chiếu ingress bằng AWS API. Trên EC2 Nginx nghe 80/443, OpenSSH nghe 22, Aedes 28870, Gateway 8091 và Node-RED 1881 chỉ bind loopback. |
 | SSM | Agent đang chạy, IMDS IAM profile trả 404, journal có lỗi lấy thông tin xác thực. Session Manager chưa đủ điều kiện sử dụng. |
 | systemd | nginx, iot-gateway và iot-node-red active. Timer iot-final11-stop có lần kế tiếp 20/12/2026 19:00 giờ Việt Nam. Gateway chạy từ /opt/iot-final11, Node-RED từ /opt/iot-final11/node-red. |
 | TLS/Web | nginx -t thành công. TLS được client xác minh. Web GET sau chuyển hướng trả 200. Anonymous history trả 401. Chứng chỉ Let's Encrypt hết hạn 06/03/2027 18:31:07 giờ Việt Nam. |

@@ -1,0 +1,18 @@
+{
+  "auditDateAsiaBangkok": "2026-12-10",
+  "instanceId": "i-0a8fcd50075d9a083",
+  "region": "ap-southeast-2",
+  "deploymentDirectory": "/opt/iot-final11",
+  "runningGitCommit": null,
+  "files": {
+    "node-red/cloud/gateway.mjs": "2dca486b4cf09dafaab34c5bf8225c95b781f59553728d29c2e6ce50b8e607f4",
+    "node-red/flows.json": "31ee635e1e215d2acb08dee86b5cc25690ccfc0b3cd4a6946d022dad1b6d1adc",
+    "node-red/settings.js": "e743cefb2abfa394e7bdea2555f08a45fd58a6e80d87b959b413d538540e7450",
+    "web/dist/index.html": "e808c80d738772af0e496eb69031c6b9abedf8ed0bd64b17b9bb3294ddd7d7e2",
+    "web/dist/assets/index-DqOFtV1p.js": "393051b0a0809f4ae984d7025295c3064741d98d56bfcf8ed247977f3e61cf14",
+    "web/dist/download/IoT-Chong-Ngap-1.1.1.apk": "05d0321497d30b1b71d4eda27560d993b651e48d64773a6aad63244825c0f3a9",
+    "/etc/nginx/sites-available/iot-final11": "06b0c7fc052f0ab18ac6f7bb2b48eb4071e4cb7899dc9c1c9816869fc509ec90",
+    "/etc/systemd/system/iot-gateway.service": "9fa57ff6b73fd6e3ebe047f82b38b3bddc0c5c9f914fd28f0c95ad2efba699b4",
+    "/etc/systemd/system/iot-node-red.service": "57c397a34a40b2adb11c8ecc896573212d4eec2bc9602c5f998394c23530f6f3"
+  }
+}

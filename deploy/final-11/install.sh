@@ -3,7 +3,12 @@ set -euo pipefail
 bundle=$1
 host=$2
 [[ $host =~ ^[a-z0-9.-]+$ ]]
+if [[ -e /opt/iot-final11/node-red || -e /etc/iot-final11/gateway.env ]]; then
+  printf 'Existing IoT deployment detected. Use the approved deployment and rollback runbook.\n' >&2
+  exit 1
+fi
 tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
 node_base=https://nodejs.org/dist/latest-v22.x
 if ! test -x /usr/local/bin/node; then
   curl --fail --silent --show-error "$node_base/SHASUMS256.txt" -o "$tmp/sums"
@@ -15,6 +20,7 @@ if ! test -x /usr/local/bin/node; then
 fi
 getent passwd iot-flood >/dev/null || useradd --system --home /var/lib/iot-final11 --shell /usr/sbin/nologin iot-flood
 install -d -m 0755 /opt/iot-final11
+install -d -m 0750 -o iot-flood -g iot-flood /var/lib/iot-final11
 install -d -m 0750 -o root -g www-data /etc/iot-final11
 install -d -m 0755 /var/www/iot-acme
 install -o root -g root -m 0644 "$bundle/deploy/final-11/"iot-*.service /etc/systemd/system/

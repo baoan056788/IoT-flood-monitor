@@ -4,7 +4,13 @@ param([switch]$Cloud)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Live-Processes.ps1')
 
-$processes = @(Get-LiveProcesses)
+$processAccess = $true
+try {
+    $processes = @(Get-LiveProcesses)
+} catch {
+    $processes = @()
+    $processAccess = $false
+}
 $controllers = @(Find-LiveComponent $processes 'Controller')
 $tunnels = @(Find-LiveComponent $processes 'Tunnel')
 $relays = @(Find-LiveComponent $processes 'Relay')
@@ -45,10 +51,10 @@ New-Check 'Gateway' 'NOT_TESTED' 'Check the service or an authenticated client.'
 New-Check 'Nginx/HTTPS' $webStatus $webDetails
 New-Check 'MQTT Broker' 'NOT_TESTED' 'Verify the private broker during an authorized LIVE session.'
 New-Check 'Node-RED' 'NOT_TESTED' 'Verify via an authenticated Editor tunnel or service status.'
-New-Check 'SSH Tunnel' $(if ($tunnel) {'PASS'} else {'FAIL'}) "Owned listener on port $tunnelPort."
-New-Check 'TCP Relay' $(if ($relay) {'PASS'} else {'FAIL'}) 'Owned listener on port 28872.'
+New-Check 'SSH Tunnel' $(if (-not $processAccess) {'BLOCKED'} elseif ($tunnel) {'PASS'} else {'FAIL'}) "Check listener ownership on port $tunnelPort with local process access."
+New-Check 'TCP Relay' $(if (-not $processAccess) {'BLOCKED'} elseif ($relay) {'PASS'} else {'FAIL'}) 'Check listener ownership on port 28872 with local process access.'
 New-Check 'Wokwi' $(if ($serial) {'NOT_TESTED'} else {'FAIL'}) "RFC2217 port 4001 listening: $serial. Verify the simulator UI."
-New-Check 'Python Controller' $(if ($fresh) {'PASS'} else {'FAIL'}) $controllerState
+New-Check 'Python Controller' $(if (-not $processAccess) {'BLOCKED'} elseif ($fresh) {'PASS'} else {'FAIL'}) $controllerState
 New-Check 'ESP32 Authentication' 'NOT_TESTED' 'Verify the firmware reports authentication PASS.'
 New-Check 'Telemetry' 'NOT_TESTED' 'Verify fresh LIVE data from the expected device.'
 New-Check 'Web' $webStatus $webDetails

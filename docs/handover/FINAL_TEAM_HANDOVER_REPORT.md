@@ -4,7 +4,7 @@
 |---|---|
 | 1. Trạng thái | PARTIAL. Hệ thống tiếp tục chạy phiên bản AWS hiện tại. |
 | 2. Source | Đã tập hợp source từ inventory FINAL 17 và thay đổi tracked chưa commit vào clone riêng. Source gồm Firmware, Web, Gateway, Node-RED, SQLite, Telegram, Python và Mobile. |
-| 3. GitHub | Repo private baoan056788/IoT-flood-monitor. Baseline main e69f8296e59fa55cb96f92560ccf581f6730553e. Nhánh chuẩn bị feat/final-team-handover. |
+| 3. GitHub | Repo private baoan056788/IoT-flood-monitor. Baseline main e69f8296e59fa55cb96f92560ccf581f6730553e. Đã push feat/final-team-handover và mở [draft PR #3](https://github.com/baoan056788/IoT-flood-monitor/pull/3). |
 | 4. Thành viên | luan2311 và vawntien đã có Write, không có lời mời chờ. |
 | 5. AWS | Đã kiểm kê instance, chuẩn bị ma trận và policy mẫu. Chờ ánh xạ danh tính, MFA và duyệt cấp quyền riêng. |
 | 6. SSH và Editor | SSH chủ dự án đã kiểm tra qua known_hosts. Editor bind loopback và thiếu adminAuth hiện tại. |
