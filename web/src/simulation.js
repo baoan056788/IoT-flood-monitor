@@ -16,10 +16,10 @@ const roundLevel = level => Math.round(clampLevel(level) * precision) / precisio
 
 export function controller(level, previous, mode, command, strategy = "HYSTERESIS", thresholds = DEFAULT_THRESHOLDS) {
   if (mode === "MANUAL") return command;
-  if (strategy === "DRAIN") return level > 0;
+  if (strategy === "DRAIN") return level > 0; // DEMO dùng mức nước mô phỏng, firmware dùng ADC thô.
   if (level >= thresholds.pumpOnThreshold) return true;
   if (level <= thresholds.pumpOffThreshold) return false;
-  return previous;
+  return previous; // Trong dải Hysteresis, giữ kết quả của bước trước.
 }
 
 export class Simulation {
@@ -107,10 +107,11 @@ export class Simulation {
       this.record("pump/state", this.pumpState ? "ON" : "OFF");
   }
   updateFlows() {
-    this.inflowRate = FLOW.maxRainInflow * this.rainPercent / 100;
+    this.inflowRate = FLOW.maxRainInflow * this.rainPercent / 100; // Nước vào tỉ lệ với cường độ mưa đang có.
     const floor = this.controlMode === "AUTO"
       ? (this.autoStrategy === "DRAIN" ? 0 : this.thresholds.pumpOffThreshold)
       : intakeLevel;
+    // Giới hạn năng lực bơm theo lượng nước khả dụng và mức dừng của chế độ hiện tại.
     this.pumpOutflow = actualOutflow(this.pumpState, this.level, this.inflowRate, DT, FLOW.pumpCapacity, floor);
     this.overflowRate = this.excessWater() / DT;
   }
@@ -161,6 +162,7 @@ export class Simulation {
     const previous = this.level;
     const excess = this.excessWater();
     this.overflowTotal += excess;
+    // Cân bằng cho mỗi bước: nước cũ cộng nước vào, trừ nước bơm và phần tràn.
     this.level = roundLevel(previous + (this.inflowRate - this.pumpOutflow) * DT - excess);
     this.levelTrend = (this.level - previous) / DT;
     this.control();

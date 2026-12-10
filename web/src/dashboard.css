@@ -127,6 +127,9 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
   padding: 6px 9px; font-size: 11px; font-weight: 650; box-shadow: var(--card-shadow);
 }
 .dashboard .device-label[data-running="true"] { color: #126941; }
+.dashboard .sensor-readout, .dashboard .device-label[data-device="pump"] {
+  transform: translate(-50%, -50%);
+}
 .dashboard .status-grid {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
 }
@@ -246,3 +249,19 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
 .web-account small { color: #ffdfb4; }
 html[data-web-role="viewer"] [data-operator-only],
 html[data-web-role="viewer"] [data-live-thresholds="true"] { display: none !important; }
+.cloud-simulation {
+  margin: 0.7rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #d8e3f2;
+  border-radius: 0.65rem;
+  font-size: 0.85rem;
+}
+
+.cloud-simulation input[type="range"] {
+  display: block;
+  width: 100%;
+}
+
+.cloud-simulation output {
+  font-weight: 700;
+}

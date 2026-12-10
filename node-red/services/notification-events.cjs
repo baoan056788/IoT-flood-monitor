@@ -26,7 +26,7 @@ function createTransitions(debounceMs=600) {
 }
 
 // LIVE và từng lượt DEMO có bộ phát hiện riêng.
-function createEventService({configured=false,deviceId='esp32-01',deliver,now=Date.now,skipReason=()=>null}={}) {
+function createEventService({configured=false,deviceId='esp32-01',deliver,now=Date.now,skipReason=()=>null,onEvents}={}) {
   let last=null,session=null,lastSeq=-1,chain=Promise.resolve(),pending=0;
   const transitions=createTransitions();
   const counters=()=>({configured,sent:0,failed:0,unknown:0,detected:0,queued:0,blocked:0,dropped:0,lastResult:configured?'READY':'NOT_CONFIGURED',lastMessageId:null,lastError:null});
@@ -82,6 +82,7 @@ function createEventService({configured=false,deviceId='esp32-01',deliver,now=Da
       if(session!==p.session){session=p.session;lastSeq=-1;transitions.clearCandidates();}
       if(p.seq<=lastSeq)return [];lastSeq=p.seq;
       const events=transitions.observe(p,at);
+      onEvents?.(p,events);
       last={at:new Date(at).toISOString(),seq:p.seq,mode:p.mode,autoStrategy:p.autoStrategy??null,water:p.water,pump:p.pump,rain:p.rain??null};
       enqueue(events,p);
       return events;

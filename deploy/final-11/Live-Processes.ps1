@@ -3,6 +3,11 @@ $controllerDirectory = Join-Path $liveDirectory 'simulation-controller'
 $supervisorPath = Join-Path $PSScriptRoot 'Watch-CloudTunnel.ps1'
 $relayPath = Join-Path $PSScriptRoot 'wokwi-tcp-relay.mjs'
 $controllerPath = (Resolve-Path (Join-Path $PSScriptRoot '../../tools/simulation-controller/controller.py')).Path
+. (Join-Path $PSScriptRoot 'Team-Config.ps1')
+
+function Get-LiveConnection {
+    Read-TeamConfig $liveDirectory
+}
 
 function Get-LiveProcesses {
     Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='pythonw.exe' OR Name='node.exe' OR Name='ssh.exe'" |
@@ -14,11 +19,16 @@ function Find-LiveComponent($processes, [string]$component) {
         'Controller' { $processes | Where-Object { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -like "*$controllerPath*" } }
         'Supervisor' { $processes | Where-Object { $_.Name -eq 'pwsh.exe' -and $_.CommandLine -like "*$supervisorPath*" } }
         'Relay' { $processes | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -like "*$relayPath*" } }
-        'Tunnel' { $processes | Where-Object {
-            $_.Name -eq 'ssh.exe' -and $_.CommandLine -like '*127.0.0.1:28873:127.0.0.1:28870*' -and
-            $_.CommandLine -like '*ubuntu@3.27.162.133*' -and
-            $_.CommandLine -like "*$(Join-Path $liveDirectory 'known_hosts')*"
-        } }
+        'Tunnel' {
+            if (-not (Test-Path -LiteralPath (Join-Path $liveDirectory 'deployment.json'))) { return }
+            $connection = Get-LiveConnection
+            $forward = "127.0.0.1:$($connection.SshLocalPort):127.0.0.1:$($connection.BrokerPort)"
+            $processes | Where-Object {
+                $_.Name -eq 'ssh.exe' -and $_.CommandLine -like "*$forward*" -and
+                $_.CommandLine -like "*$($connection.User)@$($connection.Host)*" -and
+                $_.CommandLine -like "*$($connection.KnownHosts)*"
+            }
+        }
     }
 }
 

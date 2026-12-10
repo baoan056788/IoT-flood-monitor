@@ -113,7 +113,11 @@ export function createWaterInstrumentation(scene, host) {
   let previousSource;
   const metres = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return {
-    update(s, camera, explain) {
+    readout,
+    projectReadout(height, camera, target) {
+      return target.set(gaugeX - 0.3, height, gaugeZ).project(camera);
+    },
+    update(s, explain) {
       const level = s.waterLevel;
       overlay.hidden=level==null;overlay.querySelector("i").style.top=`${100-(level??0)}%`;overlay.querySelector("b").textContent=`${s.source} · ${level?.toFixed(1)??"—"}%`;
       if (s.source !== previousSource) {
@@ -152,10 +156,6 @@ export function createWaterInstrumentation(scene, host) {
       pitWater.visible = level != null && depth > 0;
       pitWater.scale.y = Math.max(0.001, depth);
       pitWater.position.y = WATER.bottom + depth / 2;
-      const p = new T.Vector3(gaugeX - 0.3, h, gaugeZ).project(camera);
-      readout.hidden = level == null || p.z > 1;
-      readout.style.left = `${(p.x * 0.5 + 0.5) * host.clientWidth}px`;
-      readout.style.top = `${(-p.y * 0.5 + 0.5) * host.clientHeight}px`;
       const readoutText = explain
         ? `${s.source} · ${level?.toFixed(1) ?? "—"}% ${prev == null ? "" : level > prev ? "↑" : level < prev ? "↓" : "→"}`
         : `Mực nước · ${level?.toFixed(1) ?? "—"}%`;

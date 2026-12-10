@@ -43,6 +43,8 @@ constexpr bool WIFI_MODEM_SLEEP = true;  // Ngủ modem nhưng vẫn giữ kết
 // Ưu tiên cấu hình thiết bị tại máy nếu có.
 #if __has_include("secrets.h")
 #include "secrets.h"
+#elif defined(IOT_REQUIRE_LOCAL_SECRETS)
+#error "Provision the local firmware credentials before building the Cloud profile."
 #else
 #include "secrets.example.h"
 #endif

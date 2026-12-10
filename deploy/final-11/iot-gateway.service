@@ -8,6 +8,7 @@ User=iot-flood
 Group=iot-flood
 SupplementaryGroups=www-data
 EnvironmentFile=/etc/iot-final11/gateway.env
+Environment=IOT_HISTORY_DB=/var/lib/iot-final11/history.sqlite
 WorkingDirectory=/opt/iot-final11
 ExecStart=/usr/local/bin/node /opt/iot-final11/node-red/cloud/gateway.mjs
 Restart=on-failure

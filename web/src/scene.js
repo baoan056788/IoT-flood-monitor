@@ -1,6 +1,7 @@
 import {constrainCamera} from './camera-bounds.js';
 import { WATER, FLOOD_GEOMETRY, waterSurfaceHeight, waterWaveAmplitude, flowVisible } from "./water-model.js";
 import { createWaterInstrumentation } from "./water-instrumentation.js";
+import { placeSceneLabels } from "./scene-label-layout.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -288,6 +289,7 @@ export function createScene(host, onSelect) {
     devices.push(obj);
     const el = document.createElement("button");
     el.className = "device-label";
+    el.dataset.device = id;
     el.textContent = name;
     el.onclick = () => onSelect(id);
     host.append(el);
@@ -489,13 +491,28 @@ export function createScene(host, onSelect) {
     camera.updateProjectionMatrix();
   });
   resize.observe(host);
+  const pumpCaption = labels.find(label => label.id === "pump");
+  const waterReadout = instrumentation.readout;
+  const waterProjection = new T.Vector3(), pumpProjection = new T.Vector3();
+  const captionSizes = new WeakMap();
+  const measure = new ResizeObserver(entries => {
+    for (const { target, borderBoxSize: [box] } of entries) {
+      if (box.inlineSize && box.blockSize)
+        captionSizes.set(target, { width: box.inlineSize, height: box.blockSize });
+    }
+  });
+  measure.observe(waterReadout);
+  measure.observe(pumpCaption.el);
+  function labelSize(element) {
+    return captionSizes.get(element) ?? { width: element.offsetWidth, height: element.offsetHeight };
+  }
   function update(s, dt, explain) {
     const t = s.simulationTime || 0,
       level = s.waterLevel ?? 0;
     const height = waterSurfaceHeight(level);
     const h = Math.max(0.001, height - WATER.floor);
     const flowing = flowVisible(s);
-    instrumentation.update(s, camera, explain);
+    instrumentation.update(s, explain);
     volume.scale.y = h;
     volume.position.y = h / 2 + WATER.floor;
     surface.position.y = height;
@@ -556,8 +573,6 @@ export function createScene(host, onSelect) {
         "highlight",
         t < highlightUntil && ["pump", "led"].includes(l.id),
       );
-      if (l.id === "pump")
-        l.el.textContent = t < highlightUntil ? "Pump Started" : "Máy bơm";
     });
     led.material.color.set(s.pumpState ? "#ff3926" : "#521b1b");
     led.material.emissive.set(s.pumpState ? "#ff240e" : "#000000");
@@ -605,10 +620,35 @@ export function createScene(host, onSelect) {
     controls.update();
     constrainCamera(camera.position);
     controls.target.clamp(new T.Vector3(-8,0,-5),new T.Vector3(8,8,5));
+    camera.updateMatrixWorld();
+    const width = host.clientWidth, hostHeight = host.clientHeight;
+    const waterPoint = instrumentation.projectReadout(height, camera, waterProjection);
+    const pumpPoint = pumpProjection.copy(pumpCaption.p).project(camera);
+    waterReadout.hidden = s.waterLevel == null || Math.abs(waterPoint.z) > 1;
+    pumpCaption.el.hidden = Math.abs(pumpPoint.z) > 1;
+    const pumpText = "Máy bơm · " + (s.pumpState == null ? "—" : s.pumpState ? "Đang chạy" : "Đã tắt");
+    if (pumpCaption.el.textContent !== pumpText) pumpCaption.el.textContent = pumpText;
+    pumpCaption.el.dataset.running = String(s.pumpState === true);
+    pumpCaption.el.classList.toggle("explaining", explain);
+    const waterSize = !waterReadout.hidden && labelSize(waterReadout);
+    const pumpSize = !pumpCaption.el.hidden && labelSize(pumpCaption.el);
+    const captions = placeSceneLabels(
+      waterSize && { ...waterSize, x: (waterPoint.x * .5 + .5) * width - waterSize.width / 2,
+        y: (-waterPoint.y * .5 + .5) * hostHeight },
+      pumpSize && { ...pumpSize, x: (pumpPoint.x * .5 + .5) * width - 85,
+        y: (-pumpPoint.y * .5 + .5) * hostHeight + 20 - .6 * pumpSize.height },
+      width, hostHeight,
+    );
+    for (const [el, pos] of [[waterReadout, captions.water], [pumpCaption.el, captions.pump]]) {
+      if (!pos) continue;
+      el.style.left = `${pos.x}px`;
+      el.style.top = `${pos.y}px`;
+    }
     const placed = [];
     labels.forEach(({ el, p, id }) => {
+      if (id === "pump") return;
       let v = p.clone().project(camera);
-      const offset=id==="pump"?[-85,20]:id==="water"?[-100,-30]:id==="led"?[70,25]:[0,0];
+      const offset=id==="water"?[-100,-30]:id==="led"?[70,25]:[0,0];
       el.style.left = `${Math.max(65,Math.min(host.clientWidth-75,(v.x*.5+.5)*host.clientWidth+offset[0]))}px`;
       let labelY = (-v.y * 0.5 + 0.5) * host.clientHeight+offset[1];
       const labelX = (v.x * 0.5 + 0.5) * host.clientWidth;
@@ -618,12 +658,7 @@ export function createScene(host, onSelect) {
       placed.push({ x: labelX, y: labelY });
       el.style.top = `${Math.max(110,Math.min(host.clientHeight-160,labelY))}px`;
       el.style.display =
-        v.z > 1 || (!architecture.visible && id === "rain") || (!explain && id !== "pump") ? "none" : "";
-      if (id === "pump") {
-        const text = "Máy bơm · " + (s.pumpState == null ? "—" : s.pumpState ? "Đang chạy" : "Đã tắt");
-        if (el.textContent !== text) el.textContent = text;
-        el.dataset.running = String(s.pumpState === true);
-      }
+        v.z > 1 || (!architecture.visible && id === "rain") || !explain ? "none" : "";
       el.classList.toggle("explaining", explain);
     });
     host.classList.toggle("show-technical", explain);
@@ -687,6 +722,7 @@ export function createScene(host, onSelect) {
     dispose() {
       instrumentation.dispose();
       labels.forEach((l) => l.el.remove());
+      measure.disconnect();
       resize.disconnect();
       controls.dispose();
       scene.traverse((o) => {

@@ -46,9 +46,17 @@ class WokwiPotentiometer:
         self.uia.ConnectionTimeout = 850
         self.uia.TransactionTimeout = 1100
 
+    def _simulator(self, handle):
+        a, u = self.api, self.uia
+        documents = u.ElementFromHandle(handle).FindAll(
+            a.TreeScope_Descendants, u.CreatePropertyCondition(a.UIA_NamePropertyId, "Wokwi Embedded"))
+        if documents.Length != 1 or documents.GetElement(0).CurrentControlType != a.UIA_DocumentControlTypeId:
+            raise TargetUnavailable("Expected one Wokwi simulator document.")
+        return documents.GetElement(0)
+
     def _range(self, handle):
         a, u = self.api, self.uia
-        owner = u.ElementFromHandle(handle)
+        owner = self._simulator(handle)
         sliders = owner.FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(
             a.UIA_ControlTypePropertyId, a.UIA_SliderControlTypeId))
         result = []
@@ -77,4 +85,33 @@ class WokwiPotentiometer:
             raise TargetUnavailable("Serial or desired operating state changed before the write.")
         sent = time.monotonic()
         self.slider.SetValue(value)
+        return sent
+
+    def switches(self):
+        handle = window_handle()
+        a, u = self.api, self.uia
+        nodes = self._simulator(handle).FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(
+            a.UIA_ControlTypePropertyId, a.UIA_CheckBoxControlTypeId))
+        if nodes.Length != 2:
+            raise TargetUnavailable("Expected exactly two Wokwi slide switches.")
+        ordered = sorted((nodes.GetElement(i) for i in range(2)),
+                         key=lambda element: element.CurrentBoundingRectangle.top)
+        upper, lower = (element.CurrentBoundingRectangle for element in ordered)
+        if upper.bottom >= lower.top or abs(upper.left - lower.left) > 10:
+            raise TargetUnavailable("Wokwi slide-switch layout did not match the project.")
+        patterns = []
+        for element in ordered:
+            if not element.CurrentIsEnabled or element.CurrentIsOffscreen:
+                raise TargetUnavailable("Wokwi slide switch unavailable.")
+            patterns.append(element.GetCurrentPattern(a.UIA_TogglePatternId).QueryInterface(
+                a.IUIAutomationTogglePattern))
+        return handle, patterns
+
+    def toggle(self, index, expected, may_write):
+        handle, switches = self.switches()
+        switch = switches[index]
+        if switch.CurrentToggleState != int(expected) or window_handle() != handle or not may_write():
+            raise TargetUnavailable("Wokwi switch or Serial state changed before the write.")
+        sent = time.monotonic()
+        switch.Toggle()
         return sent

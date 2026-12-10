@@ -3,6 +3,8 @@ import { EventNotices } from "./notifications.js";
 import "./telegram-settings.css";
 import { mountTelegramSettings } from "./telegram-settings.js";
 import { mountWebAccount } from "./web-account.js";
+import { bindCloudSimulation } from "./cloud-simulation.js";
+import { mountHistory } from "./history.js";
 import { createDemoNotificationPublisher } from "./demo-notifications.js";
 import { decisionText, sensorText } from "./water-model.js";
 import { DEFAULT_THRESHOLDS, loadDemoThresholds, saveDemoThresholds, hysteresisRule } from "./hysteresis.js";
@@ -49,8 +51,10 @@ import { LiveAdapter, APP, DEFAULT_ENDPOINT } from "./live";
 import { createScene } from "./scene";
 const $ = (s) => document.querySelector(s);
 const icon = (n) => `<i data-lucide="${n}"></i>`;
-const sim = new Simulation(loadDemoThresholds()),
+const localSim = new Simulation(loadDemoThresholds()),
   live = new LiveAdapter();
+const sharedSim = new Simulation();
+let sim = localSim, cloud;
 const director = new DemoDirector();
 const demoNotifications = createDemoNotificationPublisher();
 sim.afterTick = (s) => {
@@ -66,6 +70,7 @@ $("#app").innerHTML =
     ["3d", "box", "Trực quan 3D"],
     ["chart", "chart-no-axes-combined", "Biểu đồ"],
     ["data", "notebook-text", "Dữ liệu"],
+    ["history", "notebook-text", "Lịch sử & Thống kê"],
     ["settings", "settings", "Cài đặt"],
   ]
     .map(
@@ -192,6 +197,13 @@ const thresholdControls = makeThresholdControls({
       live.sendControl("SET_THRESHOLDS", pair);
       return live.thresholdRequest;
     }
+    if (cloud?.sharing) {
+      const command = { thresholds: pair, status: "PENDING" };
+      void cloud.demoCommand("SET_THRESHOLDS", pair).then(applied => {
+        command.status = applied ? "APPLIED" : "UNCONFIRMED";
+      });
+      return command;
+    }
     try { saveDemoThresholds(pair); }
     catch { throw new Error("LOCAL_STORAGE"); }
     sim.setThresholds(pair);
@@ -310,12 +322,12 @@ function switchSource(next) {
   notices = new EventNotices();
   noticePanel.hidden = true;
   source = next;
-  if (next === "LIVE") {
+  if (next === "LIVE" && !cloud?.sharing) {
     if (sim.simulationStatus === "running") sim.pause();
     director.reset();
     sim.scenario = false;
     sim.stage = 0;
-  } else live.disconnect();
+  } else if (next === "DEMO") live.disconnect();
   $("#demo").classList.toggle("active", next === "DEMO");
   $("#live").classList.toggle("active", next === "LIVE");
   $("#controls").hidden = next === "LIVE";
@@ -332,6 +344,7 @@ $("#live").onclick = () => {
 };
 $("#start").onclick = () => {
   const scenario = $("#scenario").value;
+  if (cloud?.sharing) return cloud.demoCommand("START", sim.controlMode === "MANUAL" ? "free" : scenario);
   if (scenario === "free" || sim.controlMode === "MANUAL") {
     if (sim.scenario) director.reset(false, { keepCamera: true });
     $("#scenario").value = "free";
@@ -353,13 +366,16 @@ $("#start").onclick = () => {
   sim.simulationSpeed = speed;
   director.queueView("overview");
 };
-$("#pause").onclick = () =>
-  sim.simulationStatus === "running"
+$("#pause").onclick = () => cloud?.sharing
+  ? cloud.demoCommand("PAUSE", sim.simulationStatus === "running")
+  : sim.simulationStatus === "running"
     ? sim.pause()
     : director.waiting
       ? director.next(sim)
       : sim.play();
 $("#reset").onclick = () => {
+  if (cloud?.sharing) return cloud.demoCommand("RESET",
+    $("#scenario").value === "free" ? "drain" : $("#scenario").value);
   director.reset();
   demoNotifications.reset();
   notices = new EventNotices();
@@ -376,7 +392,11 @@ $("#reset").onclick = () => {
   scene?.focus("overview");
   $("#speed").value = "1";
 };
-$("#speed").onchange = (e) => (sim.simulationSpeed = Number(e.target.value));
+$("#speed").onchange = e => {
+  const speed = Number(e.target.value);
+  if (cloud?.sharing) return cloud.demoCommand("SPEED", speed);
+  sim.simulationSpeed = speed;
+};
 function experiment(fn, scenario = "free", start = true) {
   if (source !== "DEMO") return;
   const paused = sim.simulationStatus === "paused" && !director.waiting;
@@ -394,6 +414,7 @@ function experiment(fn, scenario = "free", start = true) {
   if (start && !paused) sim.play();
 }
 function selectAuto(strategy) {
+  if (cloud?.sharing) return cloud.demoCommand("SET_STRATEGY", strategy);
   experiment(() => {
     sim.controlMode = "AUTO";
     sim.autoStrategy = strategy;
@@ -401,19 +422,26 @@ function selectAuto(strategy) {
 }
 $("#auto").onclick = () => selectAuto("HYSTERESIS");
 $("#auto-drain").onclick = () => selectAuto("DRAIN");
-$("#manual").onclick = () => experiment(() => (sim.controlMode = "MANUAL"));
-const changeRain = percent => experiment(() => sim.setRain(percent));
+$("#manual").onclick = () => cloud?.sharing ? cloud.demoCommand("SET_MODE", "MANUAL")
+  : experiment(() => (sim.controlMode = "MANUAL"));
+const changeRain = percent => cloud?.sharing ? cloud.demoCommand("SET_RAIN", Number(percent))
+  : experiment(() => sim.setRain(percent));
 $("#rain-on").onclick = () => changeRain(sim.rainPercent || 80);
-$("#intensity").oninput = e => changeRain(e.target.value);
+$("#intensity").oninput = e => { if (!cloud?.sharing) changeRain(e.target.value); };
+$("#intensity").onchange = e => { if (cloud?.sharing) changeRain(e.target.value); };
 const rainPresets = document.querySelectorAll("[data-rain]");
 rainPresets.forEach(button => { button.onclick = () => changeRain(button.dataset.rain); });
 $("#initial").oninput = (e) => {
+  if (cloud?.sharing) return;
   const paused=sim.simulationStatus==="paused";
   experiment(() => sim.setLevel(e.target.value));
   if(paused)sim.pause();
 };
-$("#pump-on").onclick = () => experiment(() => (sim.manualCommand = true));
-$("#pump-off").onclick = () => experiment(() => (sim.manualCommand = false));
+$("#initial").onchange = e => { if (cloud?.sharing) cloud.demoCommand("SET_WATER_LEVEL", Number(e.target.value)); };
+$("#pump-on").onclick = () => cloud?.sharing ? cloud.demoCommand("SET_PUMP", true)
+  : experiment(() => (sim.manualCommand = true));
+$("#pump-off").onclick = () => cloud?.sharing ? cloud.demoCommand("SET_PUMP", false)
+  : experiment(() => (sim.manualCommand = false));
 $("#camera").onchange = (e) => {
   director.userControl();
   scene?.focus(e.target.value);
@@ -476,6 +504,11 @@ $("#expand-events").onclick = () => {
 $("#expand-events").textContent = "Xem thêm";
 $("#expand-events").setAttribute("aria-expanded", "false");
 const navButtons = [...document.querySelectorAll("[data-nav]")];
+const historyPage = document.createElement("main");
+historyPage.className = "history-page";
+historyPage.hidden = true;
+$(".dashboard").after(historyPage);
+const refreshHistory = mountHistory(historyPage);
 function navigate(id) {
   for (const button of navButtons) {
     const active = button.dataset.nav === id;
@@ -485,6 +518,14 @@ function navigate(id) {
   }
   $("#events-card").hidden = id !== "data";
   $("#settings-card").hidden = id !== "settings";
+  $(".dashboard").hidden = id === "history";
+  historyPage.hidden = id !== "history";
+  $("#app > header").classList.toggle("history-active", id === "history");
+  if (id === "history") {
+    void refreshHistory();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (id === "3d") scene?.focus("basement");
   if (id === "overview") scene?.focus("overview");
   const target = { overview: ".dashboard", "3d": ".viewport", chart: "#chart-card", data: "#events-card", settings: "#settings-card" }[id];
@@ -575,7 +616,9 @@ function render() {
   $("#pump").dataset.running = String(s.pumpState === true);
   $("#status-mode").textContent = s.controlMode === "AUTO" ? "Tự động" : s.controlMode === "MANUAL" ? "Thủ công" : unknown;
   $("#status-strategy").textContent = s.controlMode !== "AUTO" ? unknown : s.autoStrategy === "DRAIN" ? "Auto Drain" : s.autoStrategy === "HYSTERESIS" ? "Hysteresis" : unknown;
-  $("#mqtt").textContent = source === "DEMO" ? "DEMO · Độc lập" : live.status === "Connected" ? "Đã kết nối" : live.status === "Connecting" ? "Đang kết nối" : "Chưa kết nối";
+  $("#mqtt").textContent = source === "DEMO"
+    ? cloud?.sharing ? "DEMO · Phiên chung" : "DEMO · Độc lập"
+    : live.status === "Connected" ? "Đã kết nối" : live.status === "Connecting" ? "Đang kết nối" : "Chưa kết nối";
   $(".connection").dataset.connected = String(source === "LIVE" && live.status === "Connected");
   const badge = $("#system-status");
   const fresh = source === "LIVE" && live.fresh(APP.telemetry);
@@ -585,18 +628,25 @@ function render() {
     : (source === "DEMO" ? "DEMO · " : "LIVE · ") + (p > 40 ? waterCondition : "Bình thường");
   badge.dataset.tone = !healthy ? "neutral" : p >= 70 ? "danger" : p > 40 ? "warning" : "success";
   const liveMode = source === "LIVE";
-  if (liveMode) renderLive(s);
+  if (liveMode) { renderLive(s); cloud?.renderLive(s); }
   const modeChoices = $(liveMode ? "#live-hysteresis" : "#auto").parentElement;
   if (modeChoices.nextElementSibling !== thresholdControls.element) modeChoices.after(thresholdControls.element);
   thresholdControls.element.dataset.liveThresholds = String(liveMode);
   const selectedHysteresis = liveMode ? live.thresholdsSelected : s.controlMode === "AUTO" && s.autoStrategy === "HYSTERESIS";
   thresholdControls.update(source, s.thresholds,
-    liveMode ? live.controlBlocker("SET_THRESHOLDS", s.thresholds ?? DEFAULT_THRESHOLDS) : null,
+    liveMode ? live.controlBlocker("SET_THRESHOLDS", s.thresholds ?? DEFAULT_THRESHOLDS)
+      : cloud?.sharing && !cloud.canEdit ? "BUSY" : null,
     selectedHysteresis, liveMode && (!fresh || live.thresholdSyncBlocked),
-    command => live.commandStatus(command));
+    command => liveMode ? live.commandStatus(command) : command.status);
   $("#clock").textContent = time(sim.simulationTime);
   $("#pause-label").textContent = sim.simulationStatus === "paused" ? "Tiếp tục" : "Tạm dừng";
-  $("#pause").disabled = ["ready", "completed"].includes(sim.simulationStatus);
+  const sharedReadOnly = Boolean(cloud?.sharing && !cloud.canEdit);
+  $("#pause").disabled = sharedReadOnly || ["ready", "completed"].includes(sim.simulationStatus);
+  for (const id of ["start", "reset", "speed", "auto", "auto-drain", "manual", "intensity",
+    "initial", "rain-on", "pump-on", "pump-off"]) {
+    $("#" + id).disabled = sharedReadOnly;
+  }
+  rainPresets.forEach(button => { button.disabled = sharedReadOnly; });
   $("#start-label").textContent = sim.simulationStatus === "completed" ? "Chạy lại" : "Chạy mô phỏng";
   const phase =
     sim.stage === 4
@@ -617,7 +667,10 @@ function render() {
     $("#" + id).classList.toggle("active", selected);
     $("#" + id).setAttribute("aria-pressed", String(selected));
   }
-  $("#intensity").value = String(sim.rainPercent);
+  if (!cloud?.sharing || document.activeElement !== $("#intensity")) {
+    $("#intensity").value = String(sim.rainPercent);
+  }
+  if (cloud?.sharing && document.activeElement !== $("#initial")) $("#initial").value = String(sim.waterLevel);
   $("#intensity").style.setProperty("--rain-fill", sim.rainPercent + "%");
   $("#rain-percent").textContent = sim.rainPercent + "%";
   rainPresets.forEach(button => button.setAttribute("aria-pressed", String(Number(button.dataset.rain) === sim.rainPercent)));
@@ -636,7 +689,8 @@ function render() {
     : `${waterStatus} · ${trend}${overloaded ? " · Nước vào vượt công suất bơm" : ""}`;
   $("#flow-trend").classList.toggle("flow-warning", overloaded || sim.waterLevel > 40);
   $("#manual-controls").hidden = sim.controlMode !== "MANUAL";
-  $("#next-step").hidden = $("#demo-kind").value !== "guided";
+  $("#next-step").hidden = cloud?.sharing || $("#demo-kind").value !== "guided";
+  $("#demo-kind").disabled = Boolean(cloud?.sharing);
   $("#overflow-metric").hidden = !atLimit && !overflowing;
   $("#chart-time").textContent =
     source === "DEMO" ? "Thời gian mô phỏng" : "Timestamp thực";
@@ -689,10 +743,10 @@ function frame(now) {
   const elapsed = (now - prev) / 1000;
   const dt = document.hidden ? 0 : Math.min(2, Math.max(0, elapsed));
   prev = now;
-  if (source === "DEMO") sim.advance(dt);
+  if (source === "DEMO" && !cloud?.sharing) sim.advance(dt);
   let s = state();
   if (source === "DEMO") {
-    demoNotifications.observe(sim);
+    if (!cloud?.sharing) demoNotifications.observe(sim);
     const camera = director.takeCamera(sim, now / 1000);
     if (camera) scene?.focus(camera);
   }
@@ -712,6 +766,20 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 if (import.meta.env.VITE_WEB_SESSION === "true") {
+  cloud = bindCloudSimulation({ demoPanel: $("#controls"), livePanel: telemetryCard, onDemo(snapshot) {
+    if (!snapshot) {
+      sim = localSim;
+      return;
+    }
+    if (sim !== sharedSim) {
+      demoNotifications.reset();
+      director.reset(false, { keepCamera: true });
+    }
+    const { active, waterLevel, rainPercent, ...fields } = snapshot;
+    Object.assign(sharedSim, fields);
+    sim = sharedSim;
+    if (source === "DEMO") director.observe(sharedSim);
+  }});
   void mountWebAccount(document.querySelector("header"), () => live.disconnect());
   for (const selector of ["#live-pump-on", "#live-pump-off", "#live-hysteresis", "#live-drain"]) {
     $(selector).dataset.operatorOnly = "";

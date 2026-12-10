@@ -138,7 +138,7 @@ void controlTask(void*) {
             const char* reason = manual ? "MANUAL command" : next.autoStrategy == AutoStrategy::DRAIN
                 ? (next.pumpOn ? "ADC wet" : "ADC dry")
                 : "Hysteresis";
-            Serial.printf("Pump %s: %s (ADC %d)\n", next.pumpOn ? "ON" : "OFF", reason, raw);
+            Serial.printf("Pump %s: %s (ADC %d)\r\n", next.pumpOn ? "ON" : "OFF", reason, raw);
         }
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));  // Chờ mốc 100 ms tiếp theo theo tick FreeRTOS.
     }
@@ -286,7 +286,7 @@ void sendControlAck(const PumpAck& result) {
     addThresholds(ack, result.thresholds);
     if (result.rejection) ack["reason"] = result.rejection;
     publishJson(topicControlAck, ack);
-    Serial.printf("MQTT control ACK: %s\n", result.rejection ? result.rejection : "APPLIED");
+    Serial.printf("MQTT control ACK: %s\r\n", result.rejection ? result.rejection : "APPLIED");
 }
 
 // Sao chép ACK dưới khóa rồi mới gửi MQTT.
@@ -403,20 +403,20 @@ void connectMqtt() {
 
 void printStatus() {
     SharedState s = readShared();
-    Serial.println("============================");
-    Serial.printf("Water ADC    : %d\n", s.rawAdc);
-    Serial.printf("Water Level  : %.2f %%\n", s.waterPercent);
-    Serial.printf("Water Status : %s\n", waterStatus(s.waterPercent));
-    Serial.printf("Rain Status  : %s\n", s.raining ? "RAIN" : "NO_RAIN");
-    Serial.printf("Mode         : %s\n", s.manualMode ? "MANUAL" : "AUTO");
-    Serial.printf("Auto strategy: %s, effective: %s\n", strategyName(s.autoStrategy),
+    Serial.println("============================================");
+    Serial.printf("Water ADC     : %d\r\n", s.rawAdc);
+    Serial.printf("Water Level   : %.2f %%\r\n", s.waterPercent);
+    Serial.printf("Water Status  : %s\r\n", waterStatus(s.waterPercent));
+    Serial.printf("Rain Status   : %s\r\n", s.raining ? "RAIN" : "NO_RAIN");
+    Serial.printf("Mode          : %s\r\n", s.manualMode ? "MANUAL" : "AUTO");
+    Serial.printf("Auto strategy : %s, effective: %s\r\n", strategyName(s.autoStrategy),
                   s.manualMode ? "MANUAL" : s.autoStrategy == AutoStrategy::DRAIN ? "AUTO_DRAIN" : "AUTO_HYSTERESIS");
-    if (s.manualMode) Serial.printf("Manual Cmd   : %s\n", s.manualPumpCommand ? "ON" : "OFF");
-    Serial.printf("Pump         : %s\n", s.pumpOn ? "ON" : "OFF");
-    Serial.printf("WiFi         : %s\n", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
-    Serial.printf("MQTT         : %s\n", mqttClient.connected() ? "CONNECTED" : "DISCONNECTED");
-    Serial.printf("Auth         : %s\n", authStateName(authState));
-    Serial.println("============================");
+    if (s.manualMode) Serial.printf("Manual Cmd    : %s\r\n", s.manualPumpCommand ? "ON" : "OFF");
+    Serial.printf("Pump          : %s\r\n", s.pumpOn ? "ON" : "OFF");
+    Serial.printf("WiFi          : %s\r\n", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
+    Serial.printf("MQTT          : %s\r\n", mqttClient.connected() ? "CONNECTED" : "DISCONNECTED");
+    Serial.printf("Auth          : %s\r\n", authStateName(authState));
+    Serial.println("============================================");
     lastSerialPrint = millis();
 }
 
@@ -462,7 +462,7 @@ void setup() {
     Serial.println("================================");
     Serial.println("IoT Basement Flood Monitor");
     Serial.println("FW " FW_VERSION " - MQTT 4 layers");
-    Serial.printf("Device ID: %s, CPU %lu MHz\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
+    Serial.printf("Device ID: %s, CPU %lu MHz\r\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
     Serial.println("================================");
 
     // Cặp ngưỡng NVS không hợp lệ thì giữ mặc định.

@@ -23,6 +23,7 @@ export async function mountWebAccount(header, disconnect) {
   box.append(identity, logout, failure);
   header.append(box);
   document.documentElement.dataset.webRole = profile.role;
+  document.dispatchEvent(new CustomEvent("iot-web-account", { detail: profile }));
   logout.addEventListener('click', async () => {
     logout.disabled = true;
     failure.hidden = true;

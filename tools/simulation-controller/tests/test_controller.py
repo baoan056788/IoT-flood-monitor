@@ -1,10 +1,12 @@
 import sys
 import unittest
+from threading import Event
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from controller import Feedback, Parser, Sample, rates
+from cloud_control import CloudControl
+from controller import Feedback, Parser, Sample, matches_adc, rates
 
 CONFIG = dict(rainInflow=8, pumpOutflow=4, speed=.5, maxStepSeconds=1.2,
               staleSeconds=3, feedbackTimeoutSeconds=3, hysteresisDrainStep=1)
@@ -77,6 +79,28 @@ class ControllerTests(unittest.TestCase):
     def test_modes_do_not_replace_real_pump_status(self):
         self.assertEqual(rates(water_sample(1, rain=True, pump=True, mode="MANUAL"), CONFIG), (8, 4))
         self.assertEqual(rates(water_sample(1, pump=False, mode="AUTO"), CONFIG), (0, 0))
+
+    @patch("cloud_control.time.monotonic", return_value=12.5)
+    def test_cloud_rain_waits_for_in_flight_automatic_adc(self, _clock):
+        config_path = Mock()
+        config_path.is_file.return_value = False
+        remote = CloudControl(config_path, Event())
+        remote.available, remote.next_probe, remote.last_contact = True, 30, 10
+        remote.commands.put_nowait(({"reqId": "test-rain", "cmd": "SET_RAIN", "value": True}, 20))
+        knob = Mock()
+        knob.toggle.return_value = 12.5
+        engine = Feedback(knob, CONFIG)
+        engine.start()
+        engine.pending = (41, 10)
+        remote.drive(engine, water_sample(11), 11, allow_write, matches_adc)
+        remote.drive(engine, water_sample(12, adc=164), 12, allow_write, matches_adc)
+        knob.toggle.assert_not_called()
+        remote.drive(engine, water_sample(12.4, adc=164), 12.5, allow_write, matches_adc)
+        knob.toggle.assert_called_once()
+        self.assertIsNone(remote.result)
+        remote.drive(engine, water_sample(13, adc=164, rain=True), 13, allow_write, matches_adc)
+        self.assertEqual(remote.result["status"], "APPLIED")
+        self.assertTrue(remote.result["observed"]["rain"])
 
 if __name__ == "__main__":
     unittest.main()

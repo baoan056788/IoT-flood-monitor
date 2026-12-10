@@ -11,6 +11,7 @@ import time
 import traceback
 
 from wokwi_input import TargetUnavailable
+from cloud_control import CloudControl
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "IoT-Final11" / "simulation-controller"
@@ -231,6 +232,7 @@ def main():
         STATE.mkdir(parents=True, exist_ok=True)
         stop_file = STATE / "stop"
         ctrl = Feedback(WokwiPotentiometer(), config)
+        remote = CloudControl(STATE / "cloud-control.json", stop)
         reader.start()
         if not args.debug_ui or args.automatic:
             ctrl.start()
@@ -258,7 +260,9 @@ def main():
                         and (latest.adc, latest.pump, latest.rain, latest.mode, latest.strategy)
                         == (sample.adc, sample.pump, sample.rain, sample.mode, sample.strategy))
 
-            ctrl.update(sample, time.monotonic(), may_write)
+            now = time.monotonic()
+            if not remote.drive(ctrl, sample, now, may_write, matches_adc):
+                ctrl.update(sample, now, may_write)
             label = ctrl.status
             if not seen_serial and ctrl.active:
                 label = "Waiting for fresh Serial"
