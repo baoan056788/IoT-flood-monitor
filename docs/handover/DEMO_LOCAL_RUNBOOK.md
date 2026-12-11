@@ -43,4 +43,6 @@ APK debug có package .local, chỉ kết nối Gateway loopback qua ADB reverse
 5. Telegram Local mặc định tắt. Chỉ thử bot đã được cấu hình riêng và cho phép gửi. File ngoài repo telegram.local.json nhận các trường enabled, token và chatId. Giữ credential production ngoài Local.
 6. Trả về 0%, khô, AUTO Hysteresis 70/40 và bơm OFF. Giữ Web, Mobile, Wokwi/Serial, Node-RED và Controller đang mở. Khi cần dừng, dừng simulator trong VS Code rồi chạy Stop-IoT-Local.ps1.
 
+Nếu Gateway báo CONTROLLER_UNAVAILABLE khi đổi công tắc mưa hoặc chế độ, gạt đúng công tắc trong Wokwi rồi đối chiếu Serial và trạng thái LIVE. Giữ bước xác nhận ACK cho các lệnh bơm và ngưỡng.
+
 [Hướng dẫn Cloud riêng](00_START_HERE.md)
