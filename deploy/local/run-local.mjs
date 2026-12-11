@@ -35,9 +35,10 @@ const redEnv = { IOT_LOCAL_DEMO: '1', NODE_RED_HOST: '127.0.0.1', NODE_RED_PORT:
   TELEGRAM_ENABLED: 'false', TELEGRAM_DEMO_ENABLED: 'false' };
 const telegram = join(runtime, 'telegram.local.json');
 if (existsSync(telegram)) {
-  const { token, chatId, enabled } = JSON.parse(readFileSync(telegram, 'utf8'));
+  const { token, chatId, username, enabled } = JSON.parse(readFileSync(telegram, 'utf8'));
   if (enabled === true && typeof token === 'string' && typeof chatId === 'string') {
     Object.assign(redEnv, { TELEGRAM_ENABLED: 'true', TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chatId });
+    if (typeof username === 'string') redEnv.TELEGRAM_BOT_USERNAME = username;
   }
 }
 const gateway = await startGateway({ origin: 'http://localhost:5173', operator: 'operator', viewer: 'viewer', accounts,

@@ -43,7 +43,7 @@ Ngưỡng E01/E05 là luật cảnh báo hiện hữu. Bơm tiếp tục theo ch
 
 ## Phiên xác minh gửi thật ngày 06/12/2026
 
-Bot **IoT Flood Monitor - Nhom 03**, username **@HUIT_Group03_FloodMonitorBot**, đã qua getMe. getUpdates trả danh sách trống, nên Chat ID được xác minh bằng bản xuất cục bộ của riêng chat này, đối chiếu người gửi /start và getChat HTTP 200. Token và Chat ID chỉ lưu trong .env đã Git ignore.
+Bot **IoT Flood Monitor - Nhom 03**, đã qua getMe. getUpdates trả danh sách trống, nên Chat ID được xác minh bằng bản xuất cục bộ của riêng chat này, đối chiếu người gửi /start và getChat HTTP 200. Token và Chat ID chỉ lưu trong .env đã Git ignore.
 
 Web gửi một tin thử. Full Auto Drain gửi bốn tin [DEMO] chứa đủ E01–E05. Firmware QA chạy trong Wokwi gửi năm tin [LIVE] chứa đủ E01–E05. Hai đợt được đối chiếu với 10 tin nhận trên Telegram Desktop. Lượt LIVE ghi nhận bơm ON ở 85,54%, về vùng an toàn và tắt ở 0,39%, rồi E04 khi về đúng 0%. Không có lỗi hoặc trạng thái không xác định trong các lần gửi này. [Kết quả đối chiếu API và Telegram Desktop](evidence/telegram-real-delivery-20261206.json) · [Ảnh DEMO](evidence/telegram-desktop-demo-20261206.png) · [Ảnh LIVE](evidence/telegram-desktop-live-20261206.png).
 

@@ -32,7 +32,7 @@
   "wokwiCollectSampleCount": 3,
   "wokwiCollectObservationSeconds": 7,
   "webLiveConnectedToQaBroker": true,
-  "telegramBotUsername": "HUIT_Group03_FloodMonitorBot",
+  "telegramBotUsername": "[redacted]",
   "telegramGetMe": "PASS",
   "telegramSendMessage": "NOT_TESTED",
   "telegramPrivateChatsVisible": 0
