@@ -41,12 +41,14 @@ dev.autoStrategy = p.autoStrategy ?? null;
 dev.mode = p.mode; // Control service dùng để chặn lệnh khi đang AUTO
 save(all);
 node.status({ fill: "blue", shape: "dot", text: `${id} ${p.water}% ${p.pump ? "ON" : "OFF"} ${p.mode}` });
+const live = dev.online && now - dev.lastSeen < KEEPALIVE_TIMEOUT_MS && dev.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw);
+if (live) global.get("history")?.collect(id, now, dev.notificationSession, p);
 return [[out(`${base}/app/telemetry`, {
   seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
   rssi: p.rssi, uptime: p.uptime, receivedAt: iso(now),
   ...(thresholds ? { thresholds } : {}),
   ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
-})], dev.online && now - dev.lastSeen < KEEPALIVE_TIMEOUT_MS && dev.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw) ? [{payload:{
+})], live ? [{payload:{
   source:"LIVE", deviceId:id, session:dev.notificationSession,
   seq:p.seq, water:p.water, rain:p.rain, pump:p.pump, mode:p.mode,
   autoStrategy:p.autoStrategy ?? null, receivedAt:iso(now),

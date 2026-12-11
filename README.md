@@ -1,5 +1,28 @@
 # Smart Basement Flood Warning & Auto Pump
 
+## Trình diễn Local trên Windows
+
+Dùng [runbook Local](docs/handover/DEMO_LOCAL_RUNBOOK.md) để chạy Wokwi, Web, Android, Node-RED và SQLite trên cùng máy qua loopback. Xem [báo cáo nghiệm thu Local](docs/handover/LOCAL_DEMO_ACCEPTANCE.md).
+
+## Web Cloud, Android và LIVE
+
+Mở [Web Cloud](https://3-27-162-133.sslip.io/) hoặc cài [APK Android đã ký](https://3-27-162-133.sslip.io/download/). Đăng nhập bằng tài khoản được cấp. Viewer xem telemetry và lịch sử. Operator có quyền điều khiển. Bơm tay chỉ mở khi ESP32 báo MANUAL. Web và Mobile dùng cùng Gateway, lịch sử SQLite và phiên DEMO chung.
+
+Trên máy Windows đã được cấp cấu hình LIVE, chạy từ gốc repository:
+
+```powershell
+pwsh -NoProfile -File deploy/final-11/Start-IoT-LIVE.ps1
+pwsh -NoProfile -File deploy/final-11/Check-IoT-LIVE.ps1
+```
+
+Giữ tab **Wokwi Simulator** hiển thị, chọn LIVE trên Web và Mobile, rồi chờ Serial, Gateway và Controller báo sẵn sàng. Chọn DEMO trên Mobile và bật **Đồng bộ với Mobile** trên Web để trình diễn cùng phiên DEMO. Khi kết thúc, chạy `pwsh -NoProfile -File deploy/final-11/Stop-IoT-LIVE.ps1` để dừng tiến trình LIVE cục bộ.
+
+- [Cấu hình Controller và xử lý lỗi kết nối](tools/simulation-controller/README.md)
+- [Triển khai, sao lưu và rollback trên EC2](docs/final-13-14/DEPLOYMENT_RUNBOOK.md)
+- [Luồng Web/Mobile và kịch bản bảo vệ](docs/final-15/REPORT.md) · [Kịch bản diễn tập](docs/final-16/FULL_SYSTEM_DEMO_REPORT.md)
+
+Các mục phía dưới ghi lại kiến trúc firmware và cấu hình tham chiếu ban đầu. Trong nghiệm thu, dùng broker cách ly của Cloud LIVE hoặc profile QA loopback. Không gửi lệnh điều khiển lên broker công cộng.
+
 ## FINAL 09 · Thông báo Telegram
 
 Mở **Thông báo Telegram** trên trang Tổng quan để bật cảnh báo, cho phép gửi trong DEMO hoặc gửi tin thử. Node-RED nhận sự kiện LIVE từ Collect đã xác thực và sự kiện DEMO từ API local. Đã xác minh tin thử, DEMO và LIVE từ Wokwi trên Telegram Desktop. Người dùng đã xác nhận nhận cả ba nhóm tin trên điện thoại.
@@ -23,7 +46,7 @@ Hệ thống IoT mô phỏng **cảnh báo ngập tầng hầm và tự động 
 - DEMO V2 của web (mô phỏng không cần mạng) vẫn **PASS / FROZEN**: [quyết định freeze](docs/DEMO_V2_FREEZE.md).
 - Lịch sử bàn giao trước (contract `basement/*` cũ, LIVE-01): [TEAM_HANDOFF](docs/TEAM_HANDOFF.md), [LIVE-01 report](docs/LIVE_01_INTEGRATION_REPORT.md).
 
-Đây là bản demo: không có server riêng, không có database, broker công khai.
+Sơ đồ và ví dụ MQTT phía dưới mô tả bản tham chiếu ban đầu. Cấu hình Web Cloud dùng Gateway, broker cách ly và SQLite.
 
 ---
 
@@ -114,7 +137,7 @@ docs/                       kiến trúc, freeze, lịch sử bàn giao
 
 ---
 
-## 6. Hướng dẫn chạy và sử dụng
+## 6. Hướng dẫn cấu hình tham chiếu ban đầu
 
 Demo gồm 3 phần chạy cùng lúc: **Node-RED** (terminal 1), **ESP32 trên Wokwi** (trong VS Code) và **Web** (terminal 2). Nếu chỉ muốn xem mô phỏng 3D mà không cần mạng, bạn chỉ cần chạy Web và dùng chế độ DEMO (mục 6.5).
 
@@ -140,7 +163,7 @@ Kiểm tra thông tin đăng nhập của thiết bị. Hai bên phải **trùng
 |---|---|
 | `include/secrets.h`; nếu không có file này thì dùng `include/secrets.example.h` | `node-red/.env`; nếu không có thì dùng giá trị mặc định trong `node-red/settings.js` |
 | `DEVICE_ID = "esp32-01"` | `DEVICE_ID=esp32-01` |
-| `DEVICE_PASSWD = "flood-demo-2026"` | `DEVICE_PASSWD=flood-demo-2026` |
+| `DEVICE_PASSWD = "public-local-qa-fixture"` | `DEVICE_PASSWD=public-local-qa-fixture` |
 
 Nếu giữ nguyên giá trị mặc định thì không cần tạo `secrets.h` hay `.env`. Muốn đổi thì chép `include/secrets.example.h` thành `include/secrets.h` và `node-red/.env.example` thành `node-red/.env`, rồi sửa cả hai cho giống nhau. Hai file này không được commit.
 

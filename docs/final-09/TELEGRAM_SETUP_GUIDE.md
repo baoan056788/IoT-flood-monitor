@@ -27,4 +27,4 @@ Giữ token trong file local đã được Git bỏ qua và chỉ thao tác trê
 
 ## Tiếp tục phiên thiết lập ngày 06/12/2026
 
-Bot @HUIT_Group03_FloodMonitorBot và chat riêng đã được cấu hình local. Phần mềm đã đối chiếu getMe, getChat và gửi thử. Nếu thay token, nhập trực tiếp token mới trong .env, chạy getMe và khởi động lại Node-RED QA.
+Bot cá nhân đã có và chat riêng đã được cấu hình local. Phần mềm đã đối chiếu getMe, getChat và gửi thử. Nếu thay token, nhập trực tiếp token mới trong .env, chạy getMe và khởi động lại Node-RED QA.

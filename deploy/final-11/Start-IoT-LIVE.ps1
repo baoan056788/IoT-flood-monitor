@@ -1,21 +1,34 @@
-param([switch]$NoOpen, [switch]$DebugController)
+param([switch]$NoOpen, [switch]$DebugController, [switch]$ConfirmProducerHandover)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Live-Processes.ps1')
 
 Invoke-LiveLifecycle {
+    $config = Get-LiveConnection
+    Assert-TeamLiveEnabled $config
     $wokwi = (Resolve-Path (Join-Path $liveDirectory 'wokwi-cloud')).Path
     $null = Get-Item (Join-Path $wokwi 'wokwi.toml')
-    $null = Get-Item (Join-Path $liveDirectory 'deployment.json')
+    $null = Get-TeamForwardArguments $config $config.SshLocalPort $config.BrokerPort
     $processes = @(Get-LiveProcesses)
     $isRunning = @(Find-LiveComponent $processes 'Controller')
+    $supervisor = @(Find-LiveComponent $processes 'Supervisor')
+    if ($config.Team -and -not ($isRunning -and $supervisor)) {
+        if (-not $ConfirmProducerHandover) {
+            throw 'Confirm with the team that the previous producer is offline, then use -ConfirmProducerHandover.'
+        }
+        $null = Get-Item -LiteralPath (Join-Path $wokwi 'firmware.bin'), (Join-Path $wokwi 'firmware.elf')
+    }
+    if (-not $supervisor -and -not $isRunning -and
+        (Get-NetTCPConnection -State Listen -LocalPort 4001, 28872, $config.SshLocalPort -ErrorAction SilentlyContinue)) {
+        throw 'A simulator, relay or SSH forward is already listening. Resolve the existing local LIVE session first.'
+    }
     if ($isRunning) {
         $hasDebug = $isRunning[0].CommandLine -match '(?:^|\s)--debug-ui(?:\s|$)'
         if ($hasDebug -ne $DebugController.IsPresent) {
             throw 'Stop the existing controller before switching between background and debug.'
         }
     }
-    if (-not (Find-LiveComponent $processes 'Supervisor')) {
+    if (-not $supervisor) {
         Remove-Item -LiteralPath (Join-Path $liveDirectory 'live-tunnel.stop') -ErrorAction SilentlyContinue
         $launchTunnel = @{
             FilePath = 'pwsh.exe'

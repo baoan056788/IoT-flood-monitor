@@ -120,13 +120,31 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
   display: grid; gap: 7px; width: max-content; max-width: 78vw;
   background: #fff; color: var(--navy); border: 1px solid var(--border); border-radius: 10px; padding: 10px; box-shadow: var(--card-shadow);
 }
-#scene:not(.show-technical) .gauge-overlay, #scene:not(.show-technical) .gauge-note,
 #scene:not(.show-diagnostics) .render-performance { visibility: hidden; }
 .dashboard .device-label, .dashboard .sensor-readout {
   border: 1px solid #fff; border-bottom: 3px solid var(--lemon); border-radius: 9px; background: #fff; color: var(--navy);
   padding: 6px 9px; font-size: 11px; font-weight: 650; box-shadow: var(--card-shadow);
 }
 .dashboard .device-label[data-running="true"] { color: #126941; }
+.dashboard .sensor-readout[data-band="flood"] { border-bottom-color: #b52f2e; }
+.dashboard .sensor-readout[data-band="warning"] { border-bottom-color: #d69b23; }
+.dashboard .sensor-readout[data-band="safe"] { border-bottom-color: #246747; }
+.dashboard .sensor-readout[data-band="unknown"] { border-bottom-color: #7c8991; }
+.dashboard .sensor-readout, .dashboard .device-label {
+  transform: translate(-50%, -50%);
+}
+.dashboard .device-label[data-device="water"]::after { content: none; }
+.probe-callout {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px #0c1b48);
+}
+.probe-callout line { stroke: #fff; stroke-width: 1.5; }
+.probe-callout circle { fill: #fff; }
 .dashboard .status-grid {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
 }
@@ -188,7 +206,6 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
 #chart .chart-threshold-off { stroke: var(--navy); }
 #chart .chart-threshold-on { stroke: #837900; }
 #chart .chart-alert { stroke: #64748b; stroke-opacity: .7; stroke-dasharray: 2 4; }
-#chart-alerts { color: var(--muted, #475569); }
 .hysteresis-settings { margin-block: 8px 12px; padding: 8px 10px; border: 1px solid #dbe6f2; border-radius: 8px; }
 .hysteresis-settings > summary { color: var(--navy); font-weight: 650; cursor: pointer; }
 .hysteresis-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -199,10 +216,6 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
 .hysteresis-settings p:empty { display: none; }
 .threshold-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .threshold-actions button { flex: 1 0 auto; }
-.gauge-track [data-pump] { position: absolute; width: 12px; height: 3px; transform: translateY(-50%); }
-.gauge-track [data-pump="on"] { left: -7px; background: var(--lemon); border: 1px solid #837900; }
-.gauge-track [data-pump="off"] { right: -7px; background: var(--navy); }
-.gauge-pump-label { color: var(--navy); margin-top: 4px; }
 #chart .chart-series { stroke: var(--sky); }
 #chart .chart-point { fill: var(--sky); stroke: #fff; }
 .chart-legend { font-size: 12px; }
@@ -228,7 +241,7 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
   #app > header { gap: 8px; }
   .brand h1 { font-size: 16px; }
   .brand span, .connection small { font-size: 11px; }
-  nav { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); }
+  nav { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
   nav button { display: grid; justify-items: center; padding: 6px 0; min-width: 0; font-size: 10px; }
   .camera-bar { padding: 6px; gap: 5px 8px; }
   .camera-bar label, .camera-bar select, .camera-bar summary { font-size: 11px; }
@@ -246,3 +259,19 @@ nav button:focus-visible, .camera-bar :is(button, summary, select, input):focus-
 .web-account small { color: #ffdfb4; }
 html[data-web-role="viewer"] [data-operator-only],
 html[data-web-role="viewer"] [data-live-thresholds="true"] { display: none !important; }
+.cloud-simulation {
+  margin: 0.7rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #d8e3f2;
+  border-radius: 0.65rem;
+  font-size: 0.85rem;
+}
+
+.cloud-simulation input[type="range"] {
+  display: block;
+  width: 100%;
+}
+
+.cloud-simulation output {
+  font-weight: 700;
+}

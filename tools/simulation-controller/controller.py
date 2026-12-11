@@ -11,9 +11,13 @@ import time
 import traceback
 
 from wokwi_input import TargetUnavailable
+from cloud_control import CloudControl
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "IoT-Final11" / "simulation-controller"
+LOCAL_DEMO = os.environ.get("IOT_LOCAL_DEMO_DIR")
+if LOCAL_DEMO:
+    STATE = Path(LOCAL_DEMO) / "controller"
 FIELDS = {
     "Water ADC": ("adc", r"[0-9]+"),
     "Water Level": ("water", r"[0-9]+(?:\.[0-9]+)?\s*%"),
@@ -208,7 +212,9 @@ def main():
     cli.add_argument("--automatic", action="store_true", help="Start the optional debug UI in Automatic")
     args = cli.parse_args()
     config = json.loads((ROOT / "config.json").read_text(encoding="utf-8-sig"))
-    if config["serialUrl"] != "rfc2217://127.0.0.1:4001":
+    if LOCAL_DEMO:
+        config["serialUrl"] = "rfc2217://127.0.0.1:4000"
+    elif config["serialUrl"] != "rfc2217://127.0.0.1:4001":
         raise ValueError("Expected the local Wokwi Cloud RFC2217 endpoint on port 4001")
     if not 0.1 <= config["speed"] <= 1 or not 0 < config["maxStepSeconds"] <= 2:
         raise ValueError("Speed or maximum time step outside the supported range")
@@ -218,7 +224,10 @@ def main():
     kernel.CreateMutexW.restype = ctypes.c_void_p
     kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    mutex = kernel.CreateMutexW(None, False, "Local\\IoTFloodSimulationController")
+    mutex_name = "Local\\IoTFloodSimulationController"
+    if LOCAL_DEMO:
+        mutex_name += "-LocalDemo"
+    mutex = kernel.CreateMutexW(None, False, mutex_name)
     if not mutex:
         raise ctypes.WinError(ctypes.get_last_error())
     if ctypes.get_last_error() == 183:
@@ -231,6 +240,7 @@ def main():
         STATE.mkdir(parents=True, exist_ok=True)
         stop_file = STATE / "stop"
         ctrl = Feedback(WokwiPotentiometer(), config)
+        remote = CloudControl(STATE / "cloud-control.json", stop, local=bool(LOCAL_DEMO))
         reader.start()
         if not args.debug_ui or args.automatic:
             ctrl.start()
@@ -258,7 +268,9 @@ def main():
                         and (latest.adc, latest.pump, latest.rain, latest.mode, latest.strategy)
                         == (sample.adc, sample.pump, sample.rain, sample.mode, sample.strategy))
 
-            ctrl.update(sample, time.monotonic(), may_write)
+            now = time.monotonic()
+            if not remote.drive(ctrl, sample, now, may_write, matches_adc):
+                ctrl.update(sample, now, may_write)
             label = ctrl.status
             if not seen_serial and ctrl.active:
                 label = "Waiting for fresh Serial"

@@ -37,6 +37,7 @@ function formatMessage(events,p){
 function createTelegramService({
  enabled=false,demoEnabled=false,store,token='',chatId='',username='',deviceId='esp32-01',
  fetchImpl=globalThis.fetch,now=Date.now,wait=sleep,timeoutMs=8000,
+ onEvents,onAccepted,
 }={}){
  const configured=/^\d+:[A-Za-z0-9_-]+$/.test(token)&&/^-?[1-9]\d{0,15}$/.test(chatId);
  const botUsername=/^[A-Za-z][A-Za-z0-9_]{1,28}bot$/i.test(username)?username:null;
@@ -51,7 +52,7 @@ function createTelegramService({
   if(p.source==='LIVE'&&(!service.isCurrent(p)||(p.authorized&&!p.authorized())))return 'STALE_OR_SESSION_CHANGED';
   return null;
  };
- const service=createEventService({configured,deviceId,now,skipReason:p=>deliveryState()!=='READY'?deliveryState():null,
+ const service=createEventService({configured,deviceId,now,onEvents,skipReason:p=>deliveryState()!=='READY'?deliveryState():null,
   deliver:async(events,p)=>{
    const text=formatMessage(events,p);
    // Kiểm tra lại quyền khi lấy mẫu từ hàng đợi để gửi HTTPS.
@@ -70,7 +71,10 @@ function createTelegramService({
      // Trạng thái gửi chưa rõ, tránh thử lại gây trùng.
      return {unknown:'NETWORK_OR_TIMEOUT'};
     }
-    if(response.ok&&body?.ok===true&&Number.isInteger(body.result?.message_id))return {messageId:body.result.message_id};
+    if(response.ok&&body?.ok===true&&Number.isInteger(body.result?.message_id)){
+     onAccepted?.(p,body.result.message_id);
+     return {messageId:body.result.message_id};
+    }
     const status=response.ok?body?.error_code:response.status;
     if(status===429){
      const after=body?.parameters?.retry_after;

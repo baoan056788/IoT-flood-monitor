@@ -71,11 +71,12 @@ test('snapshot uses only validated Node-RED data, never controller estimates or 
   h.send(c, APP.telemetry, telemetry({ pump: false, mode: 'AUTO' }));
   assert.equal(h.live.snapshot().waterLevel, 72.5);
   assert.equal(h.live.snapshot().pumpState, false); // >=70 nhưng web không tự chạy AUTO
-  assert.equal(h.live.snapshot().rainEnabled, true);
+  assert.equal(h.live.snapshot().rainEnabled, null);
   assert.equal(h.live.snapshot().controlMode, 'AUTO');
   assert.equal(h.live.snapshot().systemStatus, null); // chưa có app/status
   h.send(c, APP.status, status());
   assert.equal(h.live.snapshot().systemStatus, 'ONLINE');
+  assert.equal(h.live.snapshot().rainEnabled, true);
   h.send(c, APP.status, status({ online: false }));
   assert.equal(h.live.snapshot().systemStatus, 'OFFLINE');
   h.send(c, APP.status, status({ auth: 'FAIL', online: true }));

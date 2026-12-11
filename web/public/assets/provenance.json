@@ -105,14 +105,5 @@
       "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tree_small_02/tree_small_02_arm_1k.jpg",
       "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/tree_small_02/tree_small_02.bin"
     ]
-  },
-  {
-    "id": "suv",
-    "source": "https://www.innerscene.com/tools/library/3d-parts/charcoal-five-door-crossover-suv-a1996830",
-    "license": "CC0-1.0",
-    "author": "Innerscene",
-    "files": [
-      "https://www.innerscene.com/api/library/charcoal-five-door-crossover-suv-a1996830/download"
-    ]
   }
 ]

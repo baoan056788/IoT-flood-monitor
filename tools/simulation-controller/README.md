@@ -26,4 +26,11 @@ Dừng riêng controller bằng pwsh -File tools/simulation-controller/Stop-Simu
 
 Lần đầu, launcher dùng Python cài trên máy để tạo môi trường cục bộ và cài phụ thuộc. Unit test chạy bằng python -m unittest discover -s tools/simulation-controller/tests -v.
 
+## Chuẩn bị lệnh môi trường từ Web và Mobile
+
+- Cấu hình tunnel nằm ở `%LOCALAPPDATA%\IoT-Final11\deployment.json` cùng `known_hosts`. Cấp đường dẫn khóa SSH hợp lệ qua trường `KeyPath` theo `Watch-CloudTunnel.ps1`.
+- Đặt `cloud-control.json` trong `%LOCALAPPDATA%\IoT-Final11\simulation-controller` với hai trường `origin` (HTTPS của Gateway) và `token` (64 ký tự hex ngẫu nhiên, cấp riêng cho Controller). Nếu bỏ cấu hình này, Controller vẫn chạy mô phỏng cục bộ bằng Serial.
+- Trên EC2, cấp cùng khóa qua systemd `LoadCredential=simulation-controller:/etc/iot-final11/simulation-controller.key` cho `iot-gateway`. Tệp nguồn chỉ cấp quyền đọc cho root. Đặt `IOT_DEMO_HISTORY=true` và `ReadWritePaths=/var/lib/iot-final11` trong drop-in khi bật lịch sử DEMO. Giữ `IOT_HISTORY_DB` trỏ tới SQLite hiện có.
+- Khởi động lại Gateway trước Node-RED sau khi đổi cấu hình. Kiểm tra Controller báo Automatic và Gateway chỉ chấp nhận lệnh từ Operator. Khóa SSH, token, tài khoản và dữ liệu runtime nằm ngoài repository.
+
 [Wokwi cho VS Code](https://docs.wokwi.com/vscode/getting-started) · [Serial RFC2217](https://docs.wokwi.com/vscode/project-config)

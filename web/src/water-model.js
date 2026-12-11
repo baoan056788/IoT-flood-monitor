@@ -41,6 +41,21 @@ export function waterSurfaceHeight(level) {
 export function waterWaveAmplitude(height) {
   return Math.min(FLOOD_GEOMETRY.waveAmplitude, Math.max(0, height - WATER.floor));
 }
+
+export function floodDisplayBand(level) {
+  if (!Number.isFinite(level)) return "unknown";
+  if (level >= 70) return "flood";
+  return level > 40 ? "warning" : "safe";
+}
+
+export function sceneInstrumentState(state) {
+  if (state.source !== "LIVE" ||
+      (state.systemStatus === "ONLINE" && Number.isFinite(state.waterLevel))) return state;
+  return {
+    ...state, waterLevel: null, thresholds: null, rainEnabled: null, pumpState: null,
+    controlMode: null, autoStrategy: null, flowIllustrative: false,
+  };
+}
 // Dưới sàn dùng diện tích hố thu, trên sàn cộng thể tích theo diện tích tầng hầm.
 export function levelToVolume(n) {
   const h = levelToHeight(n);
@@ -97,5 +112,5 @@ export function decisionText(s) {
     ? " / KEEP PREVIOUS STATE (" + (s.pumpState ? "ON" : "OFF") + ")" : "");
 }
 export function sensorText(s) {
-  return `${s.source === "DEMO" ? "SIMULATED" : "LIVE"} · GPIO34 · Water ${s.waterLevel == null ? "—" : clampLevel(s.waterLevel).toFixed(1) + "%"} · Raw ADC: không có telemetry · Ngưỡng cảnh báo 40% / 70% · Pump ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"}`;
+  return `GPIO34 · Analog · ${s.waterLevel == null ? "Chưa có dữ liệu" : clampLevel(s.waterLevel).toFixed(1) + "%"} · Raw ADC: không có telemetry`;
 }

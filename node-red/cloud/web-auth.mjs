@@ -8,12 +8,26 @@ const token = () => randomBytes(32).toString('base64url');
 const safeEqual = (a, b) => typeof a === 'string' && /^[A-Za-z0-9_-]{43}$/.test(a) && a.length === b.length &&
   timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function loadAccounts(file, operator, viewer) {
+export function loadAccounts(file, operator, viewer, rolesFile) {
   const hashes = new Map(readFileSync(file, 'utf8').trim().split(/\r?\n/).map(line => {
     const i = line.indexOf(':');
     return [line.slice(0, i), line.slice(i + 1)];
   }));
-  return new Map([[operator, 'operator'], [viewer, 'viewer']].map(([username, role]) => {
+  const roles = new Map([[operator, 'operator'], [viewer, 'viewer']]);
+  if (rolesFile) {
+    const extraRoles = JSON.parse(readFileSync(rolesFile, 'utf8'));
+    if (!extraRoles || typeof extraRoles !== 'object' || Array.isArray(extraRoles)) {
+      throw new Error('Invalid additional Web account roles file');
+    }
+    for (const [username, role] of Object.entries(extraRoles)) {
+      if (!/^[a-zA-Z0-9_.@-]{1,64}$/.test(username) || roles.has(username) ||
+          !['operator', 'viewer'].includes(role)) {
+        throw new Error('Invalid or duplicate additional Web account role');
+      }
+      roles.set(username, role);
+    }
+  }
+  return new Map([...roles].map(([username, role]) => {
     const hash = hashes.get(username);
     if (!/^\$2[aby]\$(?:0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}$/.test(hash ?? '')) {
       throw new Error('Missing bcrypt account for '+role);

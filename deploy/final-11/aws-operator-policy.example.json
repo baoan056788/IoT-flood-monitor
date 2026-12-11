@@ -1,0 +1,23 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DescribeProjectRegion",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeInstances", "ec2:DescribeInstanceStatus"],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "aws:RequestedRegion": "ap-southeast-2" }
+      }
+    },
+    {
+      "Sid": "StartStopProjectInstance",
+      "Effect": "Allow",
+      "Action": ["ec2:StartInstances", "ec2:StopInstances"],
+      "Resource": "arn:aws:ec2:ap-southeast-2:REPLACE_WITH_ACCOUNT_ID:instance/i-0a8fcd50075d9a083",
+      "Condition": {
+        "StringEquals": { "aws:RequestedRegion": "ap-southeast-2" }
+      }
+    }
+  ]
+}

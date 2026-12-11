@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C SYSTEMD_COLORS=0
+[[ $# == 0 ]] || exit 2
+
+for unit in nginx.service iot-gateway.service iot-node-red.service; do
+    printf '\n[%s]\n' "$unit"
+    /usr/bin/systemctl show --no-pager --property=ActiveState,SubState,ActiveEnterTimestamp "$unit"
+    warnings=$(/usr/bin/journalctl --quiet --no-pager --since '-1 hour' --lines=200 \
+        --priority=warning --unit "$unit" --output=json --output-fields=PRIORITY | /usr/bin/wc -l)
+    printf 'Warning or higher in past hour (maximum 200): %s\n' "$warnings"
+done

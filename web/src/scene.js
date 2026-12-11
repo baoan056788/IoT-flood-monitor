@@ -1,6 +1,8 @@
-import {constrainCamera} from './camera-bounds.js';
-import { WATER, FLOOD_GEOMETRY, waterSurfaceHeight, waterWaveAmplitude, flowVisible } from "./water-model.js";
+import { CAMERA_PRESETS, ORBIT_LIMITS, constrainCamera, createCameraCollider } from "./camera-bounds.js";
+import { WATER, FLOOD_GEOMETRY, waterSurfaceHeight, waterWaveAmplitude, flowVisible, sceneInstrumentState } from "./water-model.js";
 import { createWaterInstrumentation } from "./water-instrumentation.js";
+import { applySceneLabelPositions, layoutSceneLabels } from "./scene-label-layout.js";
+import { createSceneDevices } from "./scene-devices.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -9,6 +11,50 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+export function createRainParticles(scene) {
+  const count = 1600;
+  const vertices = new Float32Array(count * 6);
+  for (let i = 0; i < count; i++) {
+    const x = (Math.random() - 0.5) * 28;
+    const y = Math.random() * 16;
+    const z = (Math.random() - 0.5) * 22;
+    vertices.set([x, y, z, x - 0.04, y + 0.32, z], i * 6);
+  }
+  const geometry = new T.BufferGeometry();
+  const position = new T.BufferAttribute(vertices, 3);
+  geometry.setAttribute("position", position);
+  const rain = new T.LineSegments(geometry, new T.LineBasicMaterial({
+    color: "#c5dde5", transparent: true,
+  }));
+  rain.visible = false;
+  scene.add(rain);
+
+  return function updateRain(state, dt) {
+    // LIVE only has a wet/dry signal. Use a constant particle density when wet.
+    const rainAmount = !state.rainEnabled ? 0 : state.source === "DEMO" ? state.rainPercent / 100 : 0.65;
+    const rainCount = Math.round(count * rainAmount);
+    rain.visible = rainCount > 0;
+    geometry.setDrawRange(0, rainCount * 2);
+    rain.material.opacity = 0.18 + rainAmount * 0.52;
+    if (!rain.visible) return { rainAmount, rainCount };
+
+    const fall = dt * (8 + rainAmount * 5);
+    for (let i = 0; i < rainCount; i++) {
+      const j = i * 6;
+      vertices[j + 1] -= fall;
+      vertices[j + 4] -= fall;
+      const roof = Math.abs(vertices[j]) < 5.2 && Math.abs(vertices[j + 2]) < 4.2 ? 9.1 : 3.2;
+      if (vertices[j + 1] < roof) {
+        vertices[j + 1] = 16;
+        vertices[j + 4] = 16.32;
+      }
+    }
+    position.needsUpdate = true;
+    return { rainAmount, rainCount };
+  };
+}
+
 export function createScene(host, onSelect) {
   const scene = new T.Scene();
   scene.background = new T.Color("#dce4e8");
@@ -25,10 +71,7 @@ export function createScene(host, onSelect) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 3.6, 0);
   controls.enableDamping = true;
-  controls.minDistance = 5;
-  controls.maxDistance = 36;
-  controls.maxPolarAngle = Math.PI * 0.49;
-  controls.minPolarAngle = 0.15;
+  Object.assign(controls, ORBIT_LIMITS);
   scene.add(new T.HemisphereLight(0xd8ebff, 0x685345, 0.35));
   const sun = new T.DirectionalLight(0xffe2bb, 3);
   sun.position.set(-10, 18, 9);
@@ -59,7 +102,8 @@ export function createScene(host, onSelect) {
     });
   const architecture = new T.Group();
   scene.add(architecture);
-  let devices = [];
+  const devices = [];
+  const solidEquipment = [];
   function box(w, h, d, x, y, z, m, parent = scene) {
     const a = new T.Mesh(
       parent?.userData?.rounded
@@ -71,6 +115,7 @@ export function createScene(host, onSelect) {
     a.castShadow = true;
     a.receiveShadow = true;
     parent.add(a);
+    solidEquipment.push(a);
     return a;
   }
   function cyl(r, h, x, y, z, m, parent = scene) {
@@ -79,9 +124,10 @@ export function createScene(host, onSelect) {
     a.castShadow = true;
     a.receiveShadow = true;
     parent.add(a);
+    solidEquipment.push(a);
     return a;
   }
-  function pipe(points, r, m) {
+  function pipe(points, r, m, solid = true) {
     const curve = new T.CatmullRomCurve3(
       points.map((p) => new T.Vector3(...p)),
       false,
@@ -91,6 +137,7 @@ export function createScene(host, onSelect) {
     const mesh = new T.Mesh(new T.TubeGeometry(curve, 80, r, 12, false), m);
     mesh.castShadow = true;
     scene.add(mesh);
+    if (solid) solidEquipment.push(mesh);
     return curve;
   }
   const status = document.createElement("div");
@@ -243,6 +290,7 @@ export function createScene(host, onSelect) {
       opacity: 0.7,
       roughness: 0.15,
     }),
+    false,
   );
   const jet = scene.children.at(-1);
   const droplets = [];
@@ -261,55 +309,25 @@ export function createScene(host, onSelect) {
       roughness: 0.15,
     });
   }
-  box(0.11, 0.16, 3.25, 4.5, 3.18, -2.4, steel);
-  box(0.11, 0.16, 3.25, 4.5, 2.45, -2.4, steel);
-  const cabinet = box(0.75, 0.95, 0.25, 4.5, 2.8, -0.7, steel);
-  box(0.62, 0.8, 0.04, 4.5, 2.8, -0.54, mat("#c8cfcd"));
-  const led = new T.Mesh(new T.SphereGeometry(0.09, 16, 12), mat("#521b1b"));
-  led.position.set(4.5, 2.85, -0.49);
-  scene.add(led);
-  const gauge = box(0.08, 1.2, 0.07, 3.45, 0.04, 3.32, blue);
-  const rainSensor = box(0.45, 0.12, 0.55, -3, 7.5, 2.8, steel, architecture);
-  for (let i = 0; i < 6; i++)
-    box(0.025, 0.01, 0.4, -3.16 + i * 0.065, 7.565, 2.8, dark, architecture);
-  pipe(
-    [
-      [4.5, 2.8, -0.7],
-      [4.8, 3.4, -0.7],
-      [4.8, 3.4, 1.2],
-      [4.6, 2.5, 1.2],
-    ],
-    0.025,
-    dark,
-  );
+  const equipment = createSceneDevices(scene, architecture, { box, cyl, mat });
   const labels = [];
   function device(id, name, p, obj) {
     obj.userData.device = id;
     devices.push(obj);
     const el = document.createElement("button");
     el.className = "device-label";
+    el.dataset.device = id;
     el.textContent = name;
     el.onclick = () => onSelect(id);
     host.append(el);
     labels.push({ el, p: new T.Vector3(...p), id });
   }
-  device("rain", "Cảm biến mưa", [-3, 7.8, 2.8], rainSensor);
-  device("esp", "ESP32", [4.5, 3.4, -0.7], cabinet);
-  device("water", "Cảm biến mực nước", [3.45, 0.75, 3.32], gauge);
+  device("rain", "Cảm biến mưa", equipment.anchor.rain, equipment.rainBoard);
+  device("esp", "Tủ điều khiển IoT", equipment.anchor.esp, equipment.cabinetBack);
+  device("water", "Cảm biến mực nước", equipment.anchor.water, equipment.probe);
   device("pump", "Máy bơm", [4, 0.7, 2.8], pump.children[1]);
   device("drain", "Ống thoát nước", [6.2, 4.9, 2.8], jet);
-  device("led", "LED · GPIO26", [4.5, 2.85, -0.4], led);
-  box(0.44, 0.55, 0.025, 4.5, 2.82, -0.5, mat("#164c34"));
-  box(0.19, 0.23, 0.025, 4.5, 2.9, -0.47, dark);
-  box(0.16, 0.1, 0.025, 4.5, 3.07, -0.47, steel);
-  for (let i = 0; i < 7; i++) {
-    box(0.025, 0.04, 0.035, 4.3 + i * 0.065, 2.58, -0.47, mat("#d2a442"));
-  }
-  for (const x of [4.21, 4.79])
-    for (const y of [2.43, 3.17]) {
-      const screw = cyl(0.023, 0.025, x, y, -0.39, steel);
-      screw.rotation.x = Math.PI / 2;
-    }
+  device("led", "Đèn bơm", equipment.pumpLamp.getWorldPosition(new T.Vector3()).toArray(), equipment.pumpLamp);
   const waterMat = new T.MeshPhysicalMaterial({
     color: "#086477",
     transparent: true,
@@ -361,25 +379,7 @@ export function createScene(host, onSelect) {
   };
   const surface = new T.Mesh(waterGeo, surfaceMaterial);
   scene.add(surface);
-  const count = 1600;
-  const positions = new Float32Array(count * 6);
-  for (let i = 0; i < count; i++) {
-    let x = (Math.random() - 0.5) * 28,
-      y = Math.random() * 16,
-      z = (Math.random() - 0.5) * 22;
-    positions.set([x, y, z, x - 0.04, y + 0.32, z], i * 6);
-  }
-  const rainGeo = new T.BufferGeometry();
-  rainGeo.setAttribute("position", new T.BufferAttribute(positions, 3));
-  const rain = new T.LineSegments(
-    rainGeo,
-    new T.LineBasicMaterial({
-      color: "#c5dde5",
-      transparent: true,
-      opacity: 0.45,
-    }),
-  );
-  scene.add(rain);
+  const updateRain = createRainParticles(scene);
   const runoff = [];
   const runoffGeometry = new T.SphereGeometry(0.07, 8, 6);
   for (let i = 0; i < 18; i++) {
@@ -387,79 +387,24 @@ export function createScene(host, onSelect) {
     scene.add(d);
     runoff.push(d);
   }
-  const dataPaths = [
-    [
-      [-3, 7.7, 2.8],
-      [4.5, 3, -0.5],
-    ],
-    [
-      [4.6, 1.9, 1.3],
-      [4.5, 3, -0.5],
-    ],
-    [
-      [4.5, 3, -0.5],
-      [4, 1.5, 2.8],
-    ],
-  ].map((points) => {
-    const endpoints = points.map((p) => new T.Vector3(...p));
-    const line = new T.Line(
-      new T.BufferGeometry().setFromPoints(endpoints),
-      new T.LineDashedMaterial({
-        color: "#168eaa",
-        dashSize: 0.18,
-        gapSize: 0.12,
-        transparent: true,
-        opacity: 0.5,
-        depthTest: false,
-      }),
-    );
-    line.computeLineDistances();
-    scene.add(line);
-    const dot = new T.Mesh(
-      new T.SphereGeometry(0.075, 10, 8),
-      new T.MeshBasicMaterial({ color: "#32e2eb", depthTest: false }),
-    );
-    scene.add(dot);
-    return { endpoints, line, dot };
-  });
-  const presets = {
-    rain: [
-      [-15, 8, 17],
-      [-5, 3.5, 1],
-    ],
-    esp: [
-      [1, 3, 9],
-      [4.5, 2.8, -0.7],
-    ],
-    recovery: [
-      [-8, 4, 16],
-      [0, 1, 0],
-    ],
-    overview: [
-      [-13.5, 9.4, 22],
-      [0, 3.6, 0],
-    ],
-    basement: [
-      [-10, 5.5, 17],
-      [0, 1.4, 0],
-    ],
-    pump: [
-      [.8, 1.7, 8.8],
-      [4, .3, 2.8],
-    ],
-    sensor: [
-      [1, 2.5, 8],
-      [4.3, 0.3, 2.5],
-    ],
-    drain: [
-      [1, 6, 12],
-      [5, 3, 2.8],
-    ],
-  };
   let transition = null;
+  let cameraClear = createCameraCollider([...solidEquipment, ...equipment.colliders, ...instrumentation.colliders]);
+  assets.structureReady.then(() => {
+    cameraClear = createCameraCollider([...solidEquipment, ...equipment.colliders,
+      ...instrumentation.colliders, ...assets.colliders]);
+    if (!cameraClear(camera.position)) {
+      camera.position.fromArray(CAMERA_PRESETS.overview.position);
+      controls.target.fromArray(CAMERA_PRESETS.overview.target);
+      camera.lookAt(controls.target);
+    }
+  }).catch(() => {});
   function focus(key) {
-    const [p, t] = presets[key] || presets.overview;
-    transition = { p: new T.Vector3(...p), t: new T.Vector3(...t), via:camera.position.z<5?new T.Vector3(camera.position.x,Math.max(camera.position.y,10),12):null };
+    const preset = CAMERA_PRESETS[key] ?? CAMERA_PRESETS.overview;
+    transition = {
+      position: new T.Vector3(...preset.position),
+      target: new T.Vector3(...preset.target),
+      fov: preset.fov ?? 39,
+    };
   }
   const ray = new T.Raycaster();
   renderer.domElement.addEventListener("click", (e) => {
@@ -489,13 +434,46 @@ export function createScene(host, onSelect) {
     camera.updateProjectionMatrix();
   });
   resize.observe(host);
-  function update(s, dt, explain) {
-    const t = s.simulationTime || 0,
-      level = s.waterLevel ?? 0;
+  const waterReadout = instrumentation.readout;
+  const projection = new T.Vector3();
+  const previousCamera = new T.Vector3();
+  const targetMin = new T.Vector3(-9,-.5,-6), targetMax = new T.Vector3(9,9,6);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const readouts = [{ id: "readout", el: waterReadout }, ...labels];
+  const probeLabelIndex = readouts.findIndex(({ id }) => id === "water");
+  const svg = "http://www.w3.org/2000/svg";
+  const probeCallout = document.createElementNS(svg, "svg");
+  probeCallout.classList.add("probe-callout");
+  probeCallout.setAttribute("aria-hidden", "true");
+  const probeLeader = document.createElementNS(svg, "line");
+  const probeDot = document.createElementNS(svg, "circle");
+  probeDot.setAttribute("r", "2.7");
+  probeCallout.append(probeLeader, probeDot);
+  host.append(probeCallout);
+  const sizes = new WeakMap();
+  const measure = new ResizeObserver(entries => {
+    for (const { target, borderBoxSize } of entries) {
+      const size = borderBoxSize?.[0];
+      if (size?.inlineSize && size.blockSize)
+        sizes.set(target, { width: size.inlineSize, height: size.blockSize });
+    }
+  });
+  for (const {el} of readouts) measure.observe(el);
+  const labelsById = {
+    water: ["Cảm biến mực nước", "GPIO34 · Analog"],
+    rain: ["Cảm biến mưa", "GPIO27 · Digital"],
+    esp: ["Tủ điều khiển IoT", "ESP32 · GPIO25"],
+    drain: ["Ống thoát nước", "Ống thoát nước"],
+    led: ["Đèn bơm", "Đèn bơm · GPIO26"],
+  };
+  function update(input, dt, explain, labelsVisible = true) {
+    const s = sceneInstrumentState(input);
+    const t = s.simulationTime || 0, level = s.waterLevel ?? 0;
     const height = waterSurfaceHeight(level);
     const h = Math.max(0.001, height - WATER.floor);
     const flowing = flowVisible(s);
-    instrumentation.update(s, camera, explain);
+    instrumentation.update(s, height);
+    equipment.update(s);
     volume.scale.y = h;
     volume.position.y = h / 2 + WATER.floor;
     surface.position.y = height;
@@ -511,57 +489,17 @@ export function createScene(host, onSelect) {
       attr.needsUpdate = true;
       waterGeo.computeVertexNormals();
     }
-    const rainAmount = !s.rainEnabled ? 0 : s.source === "DEMO" ? s.rainPercent / 100 : 0.65;
-    const rainCount = Math.round(count * rainAmount);
+    const { rainAmount, rainCount } = updateRain(s, dt);
     const runoffCount = Math.round(runoff.length * rainAmount);
-    rain.visible = rainCount > 0;
-    rainGeo.setDrawRange(0, rainCount * 2);
-    rain.material.opacity = 0.18 + rainAmount * 0.52;
-    if (rainCount > 0) {
-      for (let i = 0; i < rainCount; i++) {
-        let j = i * 6;
-        positions[j + 1] -= dt * (8 + rainAmount * 5);
-        positions[j + 4] -= dt * (8 + rainAmount * 5);
-        const roof =
-          Math.abs(positions[j]) < 5.2 && Math.abs(positions[j + 2]) < 4.2
-            ? 9.1
-            : 3.2;
-        if (positions[j + 1] < roof) {
-          positions[j + 1] = 16;
-          positions[j + 4] = 16.32;
-        }
-      }
-      rainGeo.attributes.position.needsUpdate = true;
-    }
     assets.wet(!!s.rainEnabled);
     waterUniforms.time.value = t;
     waterUniforms.pump.value = flowing ? 1 : 0;
     waterMat.opacity = 0.24 + level * 0.002;
-    dataPaths.forEach(({ endpoints, line, dot }, i) => {
-      line.visible = dot.visible = explain;
-      dot.position.lerpVectors(
-        endpoints[0],
-        endpoints[1],
-        (t * 0.4 + i * 0.3) % 1,
-      );
-    });
-    sun.intensity = s.rainEnabled ? 1.8 : 2.7;
     scene.environmentIntensity = s.rainEnabled ? 0.4 : 0.55;
     scene.backgroundIntensity = s.rainEnabled ? 0.45 : 0.65;
     if(t<previousVisualTime){highlightUntil=0;previousPump=false;}previousVisualTime=t;
     if (s.pumpState && !previousPump) highlightUntil = t + 1.2;
     previousPump = s.pumpState;
-    labels.forEach((l) => {
-      l.el.classList.toggle(
-        "highlight",
-        t < highlightUntil && ["pump", "led"].includes(l.id),
-      );
-      if (l.id === "pump")
-        l.el.textContent = t < highlightUntil ? "Pump Started" : "Máy bơm";
-    });
-    led.material.color.set(s.pumpState ? "#ff3926" : "#521b1b");
-    led.material.emissive.set(s.pumpState ? "#ff240e" : "#000000");
-    led.material.emissiveIntensity = 3;
     rotor.rotation.y = s.pumpState ? t * 18 : 0;
     jet.visible = flowing;
     droplets.forEach((d, i) => {
@@ -589,43 +527,72 @@ export function createScene(host, onSelect) {
     pipeShell.opacity = xray ? 0.07 : 1;
     pipeShell.metalness=xray?0:.8;
     pipeShell.depthWrite = !xray;
+    previousCamera.copy(camera.position);
     if (transition) {
-      transition.started = true;
-      camera.position.lerp(
-        transition.via || transition.p,
-        matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0.06,
-      );
-      controls.target.lerp(
-        transition.t,
-        matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0.06,
-      );
-      if(transition.via&&camera.position.distanceTo(transition.via)<.1)transition.via=null;
-      if (!transition.via&&camera.position.distanceTo(transition.p) < 0.02) transition = null;
+      const blend = reducedMotion.matches ? 1 : .08;
+      camera.position.lerp(transition.position, blend);
+      controls.target.lerp(transition.target, blend);
+      camera.fov += (transition.fov - camera.fov) * blend;
+      camera.updateProjectionMatrix();
     }
     controls.update();
-    constrainCamera(camera.position);
-    controls.target.clamp(new T.Vector3(-8,0,-5),new T.Vector3(8,8,5));
-    const placed = [];
-    labels.forEach(({ el, p, id }) => {
-      let v = p.clone().project(camera);
-      const offset=id==="pump"?[-85,20]:id==="water"?[-100,-30]:id==="led"?[70,25]:[0,0];
-      el.style.left = `${Math.max(65,Math.min(host.clientWidth-75,(v.x*.5+.5)*host.clientWidth+offset[0]))}px`;
-      let labelY = (-v.y * 0.5 + 0.5) * host.clientHeight+offset[1];
-      const labelX = (v.x * 0.5 + 0.5) * host.clientWidth;
-      for (const p of placed)
-        if (Math.abs(p.x - labelX) < 115 && Math.abs(p.y - labelY) < 26)
-          labelY = p.y + 28;
-      placed.push({ x: labelX, y: labelY });
-      el.style.top = `${Math.max(110,Math.min(host.clientHeight-160,labelY))}px`;
-      el.style.display =
-        v.z > 1 || (!architecture.visible && id === "rain") || (!explain && id !== "pump") ? "none" : "";
-      if (id === "pump") {
-        const text = "Máy bơm · " + (s.pumpState == null ? "—" : s.pumpState ? "Đang chạy" : "Đã tắt");
-        if (el.textContent !== text) el.textContent = text;
-        el.dataset.running = String(s.pumpState === true);
+    const blocked = constrainCamera(camera.position, previousCamera, cameraClear);
+    if (transition && (blocked || camera.position.distanceToSquared(transition.position) < .0004)) {
+      // Cut between outdoor and indoor presets if a wall blocks the continuous path.
+      if (cameraClear(transition.position)) {
+        camera.position.copy(transition.position);
+        controls.target.copy(transition.target);
       }
-      el.classList.toggle("explaining", explain);
+      camera.fov = transition.fov;
+      camera.updateProjectionMatrix();
+      transition = null;
+    }
+    controls.target.clamp(targetMin, targetMax);
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+    const width = host.clientWidth, hostHeight = host.clientHeight;
+    const candidates = readouts.map(({ el, p, id }) => {
+      if (!labelsVisible) return null;
+      if ((!explain && (id === "led" || id === "drain")) || (id === "rain" && !architecture.visible)) return null;
+      const point = id === "readout"
+        ? instrumentation.projectReadout(height, camera, projection)
+        : projection.copy(p).project(camera);
+      if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) return null;
+      if (id !== "readout") {
+        const pumpText = s.pumpState == null ? "Máy bơm · —" : s.pumpState ? "Máy bơm · Đang chạy" : "Máy bơm · Đã tắt";
+        const text = id === "pump" ? pumpText : labelsById[id][explain ? 1 : 0];
+        if (text !== el.textContent) { el.textContent = text; sizes.delete(el); }
+        if (id === "pump") el.dataset.running = String(s.pumpState === true);
+        el.classList.toggle("explaining", explain);
+        el.classList.toggle("highlight", t < highlightUntil && (id === "pump" || id === "led"));
+      }
+      const size = sizes.get(el) ?? { width: el.offsetWidth, height: el.offsetHeight };
+      const anchorX = (point.x * .5 + .5) * width;
+      const anchorY = (-point.y * .5 + .5) * hostHeight;
+      return {
+        ...size, anchorX, anchorY,
+        x: anchorX - (id === "water" ? 35 : 0),
+        y: anchorY - size.height / 2 - 15,
+      };
     });
+    const probeAnchor = candidates[probeLabelIndex];
+    const reserved = [{ x: 105, y: 34, width: 184, height: 42 }];
+    if (probeAnchor) reserved.push({ x: probeAnchor.anchorX, y: probeAnchor.anchorY, width: 8, height: 8 });
+    const labelPositions = layoutSceneLabels(candidates, width, hostHeight, {
+      reserved,
+    });
+    applySceneLabelPositions(readouts, labelPositions);
+    const probeLabel = labelPositions[probeLabelIndex];
+    probeCallout.style.visibility = probeLabel ? "" : "hidden";
+    if (probeLabel) {
+      const { anchorX, anchorY } = probeAnchor;
+      probeLeader.setAttribute("x1", Math.round(probeLabel.x));
+      probeLeader.setAttribute("y1", Math.round(probeLabel.y));
+      probeLeader.setAttribute("x2", anchorX);
+      probeLeader.setAttribute("y2", anchorY);
+      probeDot.setAttribute("cx", anchorX);
+      probeDot.setAttribute("cy", anchorY);
+    }
     host.classList.toggle("show-technical", explain);
     const now = performance.now();
     frameTimes.push(now - lastFrame);
@@ -686,7 +653,9 @@ export function createScene(host, onSelect) {
     },
     dispose() {
       instrumentation.dispose();
+      probeCallout.remove();
       labels.forEach((l) => l.el.remove());
+      measure.disconnect();
       resize.disconnect();
       controls.dispose();
       scene.traverse((o) => {

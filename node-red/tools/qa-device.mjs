@@ -12,7 +12,7 @@ const client=mqtt.connect('mqtt://127.0.0.1:28870',{reconnectPeriod:1000,will:{t
 const send=(suffix,payload)=>client.publish(`${base}/${suffix}`,JSON.stringify(payload),{qos:0,retain:false});
 const control=()=>{state.pump=state.mode==='MANUAL'?state.pump:state.autoStrategy==='DRAIN'?state.water>0:state.water>=70?true:state.water<=40?false:state.pump;};
 const collect=()=>{if(!key||!state.publishing)return;control();send('collect',{id:'esp32-01',key,seq:++state.seq,water:state.water,rain:state.rain,pump:state.pump,mode:state.mode,autoStrategy:state.autoStrategy,rssi:-50,uptime:Math.floor(process.uptime())});};
-client.on('connect',()=>{state.connected=true;key=null;state.authenticated=false;client.subscribe([`${base}/auth/result`,`${base}/control`],{qos:1},()=>send('auth/request',{id:'esp32-01',passwd:'flood-demo-2026',fw:state.firmware}));});
+client.on('connect',()=>{state.connected=true;key=null;state.authenticated=false;client.subscribe([`${base}/auth/result`,`${base}/control`],{qos:1},()=>send('auth/request',{id:'esp32-01',passwd:'public-local-qa-fixture',fw:state.firmware}));});
 client.on('close',()=>{state.connected=false;state.authenticated=false;key=null;});
 client.on('error',error=>log('transport-error',{message:error.message}));
 client.on('message',(topic,bytes)=>{
@@ -26,7 +26,7 @@ client.on('message',(topic,bytes)=>{
     log('command ACK',{cmd:p.cmd,applied:!reason,autoStrategy:state.autoStrategy});collect();
   }
 });
-const ticks=setInterval(()=>{if(!key&&client.connected)send('auth/request',{id:'esp32-01',passwd:'flood-demo-2026',fw:state.firmware});else if(state.publishing){collect();send('keepalive',{id:'esp32-01',key,uptime:Math.floor(process.uptime())});}},1000);
+const ticks=setInterval(()=>{if(!key&&client.connected)send('auth/request',{id:'esp32-01',passwd:'public-local-qa-fixture',fw:state.firmware});else if(state.publishing){collect();send('keepalive',{id:'esp32-01',key,uptime:Math.floor(process.uptime())});}},1000);
 const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Type','application/json');
   if(req.method==='GET'&&req.url==='/state')return res.end(JSON.stringify({...state,events}));

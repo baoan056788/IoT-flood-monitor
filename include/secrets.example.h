@@ -7,4 +7,4 @@
 #define DEVICE_ID "esp32-01"
 // Mật khẩu gửi trong auth/request. Broker công khai nên mật khẩu đi dạng rõ:
 // chỉ dùng giá trị demo, không dùng mật khẩu thật.
-#define DEVICE_PASSWD "flood-demo-2026"
+#define DEVICE_PASSWD "public-local-qa-fixture"

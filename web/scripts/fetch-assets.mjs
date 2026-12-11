@@ -9,4 +9,4 @@ async function asset(id,type){const r=await fetch(`https://api.polyhaven.com/fil
  provenance.push({id,source:`https://polyhaven.com/a/${id}`,license:'CC0-1.0',licenseUrl:'https://polyhaven.com/license',files});console.log('Downloaded',id);}
 const tasks=[['red_brick','texture'],['concrete_wall_006','texture'],['grey_roof_tiles','texture'],['brown_mud_rocks_01','texture'],['stone_tiles_02','texture'],['wood_planks','texture'],['kloppenheim_06_puresky','hdri'],['shrub_02','model'],['tree_small_02','model']];
 for(let i=0;i<tasks.length;i+=2){const results=await Promise.allSettled(tasks.slice(i,i+2).map(([id,type])=>asset(id,type)));for(const r of results)if(r.status==='rejected')console.error(r.reason);}
-provenance.push({id:'suv',source:'https://www.innerscene.com/tools/library/3d-parts/charcoal-five-door-crossover-suv-a1996830',license:'CC0-1.0',author:'Innerscene',files:['https://www.innerscene.com/api/library/charcoal-five-door-crossover-suv-a1996830/download']});await fs.writeFile(path.join(root,'provenance.json'),JSON.stringify(provenance,null,2));
+await fs.writeFile(path.join(root,'provenance.json'),JSON.stringify(provenance,null,2));

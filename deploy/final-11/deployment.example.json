@@ -1,0 +1,12 @@
+{
+  "SshHost": "cloud.example.invalid",
+  "SshUser": "iot-member",
+  "SshPort": 22,
+  "KeyPath": "C:/path/to/your/private-key",
+  "SshLocalPort": 28873,
+  "BrokerPort": 28870,
+  "MemberLiveEnabled": false,
+  "EditorPort": 1882,
+  "EditorLocalPort": 18881,
+  "Origin": "https://cloud.example.invalid"
+}

@@ -4,17 +4,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Team-Config.ps1')
 $workspace = (Resolve-Path $ConfigDirectory).Path
-$config = Get-Content -LiteralPath (Join-Path $workspace 'deployment.json') -Raw | ConvertFrom-Json
-$key = (Resolve-Path -LiteralPath $config.KeyPath).Path
-$knownHosts = (Resolve-Path -LiteralPath (Join-Path $workspace 'known_hosts')).Path
+$config = Read-TeamConfig $workspace
+Assert-TeamLiveEnabled $config
 $relay = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'wokwi-tcp-relay.mjs')).Path
-$sshTarget = 'ubuntu@3.27.162.133'
-$forward = '127.0.0.1:28873:127.0.0.1:28870'
+$sshTarget = "$($config.User)@$($config.Host)"
+$forward = "127.0.0.1:$($config.SshLocalPort):127.0.0.1:$($config.BrokerPort)"
 $mutex = [Threading.Mutex]::new($false, 'Local\IoTFloodMonitorFinal11Tunnel')
 $relayArgs = @{
     FilePath = 'node.exe'
-    ArgumentList = ('"{0}"' -f $relay)
+    ArgumentList = @(('"{0}"' -f $relay), $config.SshLocalPort)
     WindowStyle = 'Hidden'
     PassThru = $true
     RedirectStandardOutput = (Join-Path $workspace 'cloud-relay.log')
@@ -22,13 +22,7 @@ $relayArgs = @{
 }
 $sshArgs = @{
     FilePath = 'ssh.exe'
-    ArgumentList = @(
-        '-N', '-T', '-L', $forward, '-i', ('"{0}"' -f $key),
-        '-o', ('UserKnownHostsFile="{0}"' -f $knownHosts),
-        '-o', 'StrictHostKeyChecking=yes', '-o', 'ExitOnForwardFailure=yes',
-        '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8',
-        '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2', $sshTarget
-    )
+    ArgumentList = @(Get-TeamForwardArguments $config $config.SshLocalPort $config.BrokerPort)
     WindowStyle = 'Hidden'
     PassThru = $true
     RedirectStandardError = (Join-Path $workspace 'cloud-ssh.err')
@@ -57,7 +51,7 @@ try {
     $stopFile = Join-Path $workspace 'live-tunnel.stop'
     while (-not $ManagedLive -or -not (Test-Path -LiteralPath $stopFile)) {
         $front = Find-Listener 28872
-        $back = Find-Listener 28873
+        $back = Find-Listener $config.SshLocalPort
         Check-Owner $front 'node.exe' @($relay)
         Check-Owner $back 'ssh.exe' @($forward, $sshTarget, 'StrictHostKeyChecking=yes')
         if (-not $front -and (-not $relayProcess -or $relayProcess.HasExited)) {
@@ -69,6 +63,9 @@ try {
         Start-Sleep -Seconds 3
     }
 } finally {
+    foreach ($ownedProcess in $sshProcess, $relayProcess) {
+        if ($ownedProcess -and -not $ownedProcess.HasExited) { $ownedProcess.Kill() }
+    }
     if ($locked) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
 }
