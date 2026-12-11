@@ -7,6 +7,7 @@ import time
 
 WORKSPACE = os.environ.get("IOT_LOCAL_WOKWI_LABEL", "wokwi-cloud")
 TITLE = re.compile(r"^Wokwi Simulator - " + re.escape(WORKSPACE) + r" - Visual Studio Code$")
+SWITCH_PARTS = ("rain1", "mode1")
 
 class TargetUnavailable(RuntimeError):
     pass
@@ -94,20 +95,24 @@ class WokwiPotentiometer:
         a, u = self.api, self.uia
         nodes = self._simulator(handle).FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(
             a.UIA_ControlTypePropertyId, a.UIA_CheckBoxControlTypeId))
-        if nodes.Length != 2:
-            raise TargetUnavailable("Expected exactly two Wokwi slide switches.")
-        ordered = sorted((nodes.GetElement(i) for i in range(2)),
-                         key=lambda element: element.CurrentBoundingRectangle.top)
-        upper, lower = (element.CurrentBoundingRectangle for element in ordered)
-        if upper.bottom >= lower.top or abs(upper.left - lower.left) > 10:
-            raise TargetUnavailable("Wokwi slide-switch layout did not match the project.")
-        patterns = []
-        for element in ordered:
+        patterns = {}
+        for i in range(nodes.Length):
+            element = nodes.GetElement(i)
+            part = u.RawViewWalker.GetParentElement(element)
+            part_id = part.CurrentAutomationId if part else None
+            if part_id not in SWITCH_PARTS:
+                continue
+            if part_id in patterns:
+                raise TargetUnavailable(f"Duplicate Wokwi slide switch {part_id}.")
             if not element.CurrentIsEnabled or element.CurrentIsOffscreen:
-                raise TargetUnavailable("Wokwi slide switch unavailable.")
-            patterns.append(element.GetCurrentPattern(a.UIA_TogglePatternId).QueryInterface(
-                a.IUIAutomationTogglePattern))
-        return handle, patterns
+                raise TargetUnavailable(f"Wokwi slide switch {part_id} unavailable.")
+            pattern = element.GetCurrentPattern(a.UIA_TogglePatternId)
+            if not pattern:
+                raise TargetUnavailable(f"Wokwi slide switch {part_id} has no toggle pattern.")
+            patterns[part_id] = pattern.QueryInterface(a.IUIAutomationTogglePattern)
+        if len(patterns) != len(SWITCH_PARTS):
+            raise TargetUnavailable("Expected one Wokwi switch for each of rain1 and mode1.")
+        return handle, tuple(patterns[part_id] for part_id in SWITCH_PARTS)
 
     def toggle(self, index, expected, may_write):
         handle, switches = self.switches()

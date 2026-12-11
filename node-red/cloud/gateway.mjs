@@ -76,14 +76,14 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
   const results = new Map();
   const historyReader = historyFile ? historyQuery(historyFile, recordDemo) : null;
   const isFresh = m => m && now() - m.arrival < freshMs && now() >= m.arrival;
+  const liveFresh = () => Boolean(isFresh(status) && status.value.auth === 'PASS' &&
+    status.value.online && isFresh(telemetry));
   const snapshot = () => {
-    const statusFresh = isFresh(status) && status.value.auth === 'PASS' && status.value.online;
-    const online = Boolean(statusFresh && isFresh(telemetry) &&
-      telemetry.value.mode === status.value.mode);
+    const online = liveFresh() && telemetry.value.mode === status.value.mode;
     return { online, telemetry: online ? telemetry.value : null,
       confirmedThresholds: confirmedThresholds ?? null, history: online ? history.slice() : [] };
   };
-  const environment = liveEnvironment({ secret: controllerSecret, now, online: () => snapshot().online });
+  const environment = liveEnvironment({ secret: controllerSecret, now, liveFresh, online: () => snapshot().online });
   let historyErrorAt = -Infinity;
   const demo = sharedDemo({ now, nodeRedPort, record: historyReader && recordDemo
     ? (at, session, sample) => historyReader.query('recordDemo', { device, at, session, sample }).catch(() => {

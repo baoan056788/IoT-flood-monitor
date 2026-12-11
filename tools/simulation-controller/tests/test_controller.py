@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cloud_control import CloudControl
 from controller import Feedback, Parser, Sample, matches_adc, rates
+from wokwi_input import TargetUnavailable, WokwiPotentiometer
 
 CONFIG = dict(rainInflow=8, pumpOutflow=4, speed=.5, maxStepSeconds=1.2,
               staleSeconds=3, feedbackTimeoutSeconds=3, hysteresisDrainStep=1)
@@ -79,6 +80,54 @@ class ControllerTests(unittest.TestCase):
     def test_modes_do_not_replace_real_pump_status(self):
         self.assertEqual(rates(water_sample(1, rain=True, pump=True, mode="MANUAL"), CONFIG), (8, 4))
         self.assertEqual(rates(water_sample(1, pump=False, mode="AUTO"), CONFIG), (0, 0))
+
+    def test_switch_heartbeat_does_not_require_same_serial_sample_as_uia(self):
+        config_path = Mock()
+        config_path.is_file.return_value = False
+        remote = CloudControl(config_path, Event())
+        remote.available = True
+        knob = Mock()
+        knob.get.return_value = 0
+        knob.switches.return_value = (1, [Mock(CurrentToggleState=0), Mock(CurrentToggleState=1)])
+        engine = Feedback(knob, CONFIG)
+        remote.drive(engine, water_sample(10, mode="AUTO"), 10, allow_write, matches_adc)
+        self.assertTrue(remote.status["switches"])
+        knob.switches.side_effect = TargetUnavailable()
+        remote.drive(engine, water_sample(11), 11, allow_write, matches_adc)
+        self.assertTrue(remote.status["switches"])
+        remote.drive(engine, water_sample(13), 13, allow_write, matches_adc)
+        self.assertFalse(remote.status["switches"])
+        knob.switches.side_effect = None
+        remote.drive(engine, water_sample(14), 14, allow_write, matches_adc)
+        self.assertTrue(remote.status["switches"])
+        remote.drive(engine, None, 15, allow_write, matches_adc)
+        self.assertFalse(remote.status["switches"])
+
+    def test_switch_write_still_requires_matching_serial_state(self):
+        knob = Mock()
+        switch = Mock(CurrentToggleState=1)
+        knob.switches.return_value = (1, [switch])
+        with self.assertRaises(TargetUnavailable):
+            WokwiPotentiometer.toggle(knob, 0, False, allow_write)
+        switch.Toggle.assert_not_called()
+
+    @patch("wokwi_input.window_handle", return_value=1)
+    def test_switch_discovery_uses_diagram_identity_not_screen_position(self, _window):
+        knob = Mock()
+        mode = Mock(CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        rain = Mock(CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        knob._simulator.return_value.FindAll.return_value = Mock(
+            Length=2, GetElement=Mock(side_effect=[mode, rain]))
+        parent = knob.uia.RawViewWalker.GetParentElement
+        parent.side_effect = [Mock(CurrentAutomationId="mode1"), Mock(CurrentAutomationId="rain1")]
+        self.assertEqual(WokwiPotentiometer.switches(knob), (1, (
+            rain.GetCurrentPattern.return_value.QueryInterface.return_value,
+            mode.GetCurrentPattern.return_value.QueryInterface.return_value,
+        )))
+        knob._simulator.return_value.FindAll.return_value.GetElement.side_effect = [mode, rain]
+        parent.side_effect = [Mock(CurrentAutomationId="mode1"), Mock(CurrentAutomationId="mode1")]
+        with self.assertRaisesRegex(TargetUnavailable, "Duplicate"):
+            WokwiPotentiometer.switches(knob)
 
     @patch("cloud_control.time.monotonic", return_value=12.5)
     def test_cloud_rain_waits_for_in_flight_automatic_adc(self, _clock):

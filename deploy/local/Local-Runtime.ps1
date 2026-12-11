@@ -12,7 +12,7 @@ function Get-IoTLocalOwner {
     if (-not (Test-Path -LiteralPath $localState)) { return }
     $state = Get-Content -LiteralPath $localState -Raw | ConvertFrom-Json
     $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$state.pid)" -ErrorAction Stop
-    if ($proc -and $proc.Name -eq 'node.exe' -and $proc.CommandLine.Contains($localLauncher)) { $proc }
+    if ($proc -and $proc.Name -eq 'node.exe' -and $proc.CommandLine -and $proc.CommandLine.Contains($localLauncher)) { $proc }
 }
 
 function Get-IoTLocalAdb {

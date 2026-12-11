@@ -52,6 +52,29 @@ test('an already-claimed mode change can be confirmed during MQTT mode convergen
   assert.equal(queue.result(mode.reqId)[1].status, 'APPLIED');
 });
 
+test('fresh authenticated mode convergence queues commands until matching MQTT state arrives', () => {
+  let now = 1000, coherent = false, fresh = true;
+  const queue = liveEnvironment({ now: () => now, online: () => coherent, liveFresh: () => fresh });
+  queue.poll(heartbeat);
+  assert.equal(queue.state().ready, false);
+  assert.equal(queue.submit(request)[0], 202);
+  assert.equal(queue.poll(heartbeat)[1].command, null);
+  assert.equal(queue.result(request.reqId)[1].status, 'PENDING');
+  coherent = true;
+  assert.equal(queue.poll({ ...heartbeat, switches: false })[1].command, null);
+  assert.equal(queue.poll(heartbeat)[1].command.reqId, request.reqId);
+  queue.poll({ ...heartbeat, result: { reqId: request.reqId, status: 'APPLIED', observed: { rain: true } } });
+
+  now += 1000;
+  const second = { ...request, reqId: 'operator-test-req2' };
+  coherent = false;
+  assert.equal(queue.submit(second)[0], 202);
+  fresh = false;
+  assert.equal(queue.poll(heartbeat)[1].command, null);
+  assert.equal(queue.result(second.reqId)[1].status, 'TIMEOUT');
+  assert.equal(queue.submit({ ...request, reqId: 'operator-test-req3' })[0], 409);
+});
+
 test('shared DEMO applies only allowlisted commands and derives pump state from the existing engine', () => {
   let now = 1000;
   const demo = sharedDemo({ now: () => now, nodeRedPort: 1 });

@@ -10,24 +10,25 @@ const digest = value => createHash('sha256').update(value).digest();
 const percent = value => Number.isFinite(value) && value >= 0 && value <= 100;
 const boolean = value => typeof value === 'boolean';
 
-export function liveEnvironment({ secret, now, online }) {
+export function liveEnvironment({ secret, now, online, liveFresh = online }) {
   const key = typeof secret === 'string' && /^[a-f0-9]{64}$/.test(secret) ? digest(secret) : null;
   const operations = new Map();
   let agent, lastSubmit = -Infinity;
+  const connected = () => Boolean(agent && now() - agent.at < 4500);
   const state = () => {
-    const connected = Boolean(agent && now() - agent.at < 4500);
+    const active = connected();
     return {
-      connected, ready: connected && online() && agent.ready,
-      switches: connected && agent.switches,
-      status: connected ? agent.status : 'OFFLINE',
+      connected: active, ready: active && online() && agent.ready,
+      switches: active && agent.switches,
+      status: active ? agent.status : 'OFFLINE',
     };
   };
   function expire() {
     for (const [id, op] of operations) {
       if (now() - op.created > 120000) operations.delete(id);
       else if (['PENDING', 'RUNNING'].includes(op.status) &&
-          (now() - op.created >= 14000 || !state().connected || op.agent !== agent?.id ||
-            (op.status === 'PENDING' && !state().ready))) {
+          (now() - op.created >= 14000 || !connected() || op.agent !== agent?.id ||
+            (op.status === 'PENDING' && !liveFresh()))) {
         op.status = 'TIMEOUT';
       }
     }
@@ -49,8 +50,7 @@ export function liveEnvironment({ secret, now, online }) {
       const old = operations.get(reqId);
       if (old) return old.cmd === cmd && old.value === value
         ? [200, { status: old.status, observed: old.observed }] : [409, { error: 'DUPLICATE' }];
-      const current = state();
-      if (!current.ready || (cmd !== 'SET_WATER_LEVEL' && !current.switches)) {
+      if (!connected() || !agent.ready || !liveFresh() || (cmd !== 'SET_WATER_LEVEL' && !agent.switches)) {
         return [409, { error: 'CONTROLLER_UNAVAILABLE' }];
       }
       if (now() - lastSubmit < 750 ||
@@ -91,7 +91,7 @@ export function liveEnvironment({ secret, now, online }) {
       expire();
       if (state().ready) {
         for (const [reqId, candidate] of operations) {
-          if (candidate.status !== 'PENDING') continue;
+          if (candidate.status !== 'PENDING' || (candidate.cmd !== 'SET_WATER_LEVEL' && !agent.switches)) continue;
           candidate.status = 'RUNNING';
           return [200, { command: { reqId, cmd: candidate.cmd, value: candidate.value,
             remainingMs: 14000 - (now() - candidate.created) } }];

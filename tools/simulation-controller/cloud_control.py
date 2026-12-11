@@ -12,6 +12,8 @@ from uuid import uuid4
 
 from wokwi_input import TargetUnavailable
 
+UI_PROBE_GRACE_SECONDS = 3
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -28,6 +30,7 @@ class CloudControl:
         self.id = uuid4().hex
         self.available = False
         self.next_probe = 0
+        self.last_ready_probe = self.last_switch_probe = float("-inf")
         self.stop = stop
         self.path = path
         self.local = local
@@ -73,16 +76,26 @@ class CloudControl:
             return False
         if now >= self.next_probe:
             self.next_probe = now + 1
-            ready = switches = False
             if sample:
                 try:
                     position = ctrl.knob.get()
-                    ready = matches_adc(sample.adc, position) or (
-                        ctrl.pending is not None and ctrl.pending[0] == position)
-                    _, pair = ctrl.knob.switches()
-                    switches = [p.CurrentToggleState for p in pair] == [int(sample.rain), int(sample.mode == "MANUAL")]
+                    if matches_adc(sample.adc, position) or (
+                            ctrl.pending is not None and ctrl.pending[0] == position):
+                        self.last_ready_probe = now
                 except (TargetUnavailable, OSError):
                     pass
+                try:
+                    _, pair = ctrl.knob.switches()
+                    if all(p.CurrentToggleState in (0, 1) for p in pair):
+                        self.last_switch_probe = now
+                except (TargetUnavailable, OSError):
+                    pass
+            else:
+                self.last_ready_probe = self.last_switch_probe = float("-inf")
+            # UIA can briefly lose its elements during redraw. Only the heartbeat
+            # uses these recent probes; writes still re-read the target and Serial.
+            ready = now - self.last_ready_probe < UI_PROBE_GRACE_SECONDS
+            switches = now - self.last_switch_probe < UI_PROBE_GRACE_SECONDS
             status = ("DISCONNECTED" if not sample else "WAITING" if not ready else
                       "AUTOMATIC" if ctrl.active else "MANUAL" if ctrl.status == "Manual" else "PAUSED")
             self.status = {"ready": ready or bool(sample and (self.awaiting or self.pending)),

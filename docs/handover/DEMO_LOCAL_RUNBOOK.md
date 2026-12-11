@@ -20,6 +20,8 @@ Setup build esp32dev_qa. Start mở checkout đang dùng. Trong đúng cửa s�
 | Aedes | tcp://127.0.0.1:28870 |
 | Wokwi Serial | rfc2217://127.0.0.1:4000 |
 
+Trên máy nghiệm thu, VS Code/Wokwi mở cổng RFC2217 4000 ở địa chỉ ::. Check-IoT-Local.ps1 cảnh báo khi thấy địa chỉ ngoài loopback. Chạy trình diễn trên máy Local và giữ cổng Serial trong phạm vi mạng tin cậy.
+
 Đăng nhập bằng operator hoặc viewer. Mật khẩu Local nằm trong %LOCALAPPDATA%\IoT-Final-Local\local-accounts.json. Giữ file trên máy. Start giữ lại SQLite Local. IOT_FREEZE_LOCAL_HOME cho phép dùng một runtime Local đã chuẩn bị trên chính máy đó.
 
 ### Android
@@ -43,6 +45,6 @@ APK debug có package .local, chỉ kết nối Gateway loopback qua ADB reverse
 5. Telegram Local mặc định tắt. Chỉ thử bot đã được cấu hình riêng và cho phép gửi. File ngoài repo telegram.local.json nhận các trường enabled, token và chatId. Giữ credential production ngoài Local.
 6. Trả về 0%, khô, AUTO Hysteresis 70/40 và bơm OFF. Giữ Web, Mobile, Wokwi/Serial, Node-RED và Controller đang mở. Khi cần dừng, dừng simulator trong VS Code rồi chạy Stop-IoT-Local.ps1.
 
-Nếu Gateway báo CONTROLLER_UNAVAILABLE khi đổi công tắc mưa hoặc chế độ, gạt đúng công tắc trong Wokwi rồi đối chiếu Serial và trạng thái LIVE. Giữ bước xác nhận ACK cho các lệnh bơm và ngưỡng.
+Sau khi đổi chế độ, lệnh tiếp theo có thể chờ ngắn để status và telemetry MQTT hội tụ. Chỉ xác nhận điều khiển từ xa khi nhận APPLIED và Serial báo trạng thái mới. Nếu tiếp tục báo CONTROLLER_UNAVAILABLE, kiểm tra đúng tab Wokwi Simulator, Controller Automatic và Serial mới. Ghi nhận ca điều khiển từ xa chưa đạt nếu phải thao tác công tắc trong Wokwi.
 
 [Hướng dẫn Cloud riêng](00_START_HERE.md)
