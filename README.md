@@ -1,5 +1,9 @@
 # Smart Basement Flood Warning & Auto Pump
 
+## Trình diễn Local trên Windows
+
+Dùng [runbook Local](docs/handover/DEMO_LOCAL_RUNBOOK.md) để chạy Wokwi, Web, Android, Node-RED và SQLite trên cùng máy qua loopback. Xem [báo cáo nghiệm thu Local](docs/handover/LOCAL_DEMO_ACCEPTANCE.md).
+
 ## Web Cloud, Android và LIVE
 
 Mở [Web Cloud](https://3-27-162-133.sslip.io/) hoặc cài [APK Android đã ký](https://3-27-162-133.sslip.io/download/). Đăng nhập bằng tài khoản được cấp. Viewer xem telemetry và lịch sử. Operator có quyền điều khiển. Bơm tay chỉ mở khi ESP32 báo MANUAL. Web và Mobile dùng cùng Gateway, lịch sử SQLite và phiên DEMO chung.

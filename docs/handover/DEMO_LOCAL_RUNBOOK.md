@@ -1,0 +1,46 @@
+# Trình diễn IoT Flood Monitor Local
+
+Mở PowerShell 7 tại repo. Cần Git, Node.js 22+, VS Code, Python, PlatformIO và Wokwi extension. Dùng Android Emulator đã có hoặc điện thoại USB với ADB. Flutter và Android SDK chỉ cần khi tự build APK.
+
+~~~powershell
+git clone --branch feat/final-team-handover https://github.com/baoan056788/IoT-flood-monitor.git
+cd IoT-flood-monitor
+./deploy/local/Setup-IoT-Local.ps1
+./deploy/local/Start-IoT-Local.ps1 -DebugController
+./deploy/local/Check-IoT-Local.ps1 | Format-Table -AutoSize
+~~~
+
+Setup build esp32dev_qa. Start mở checkout đang dùng. Trong đúng cửa sổ đó, chạy **Wokwi: Start Simulator**, dùng diagram.json và wokwi.toml sẵn có. Chủ máy tự quyết định Workspace Trust và xử lý license Wokwi nếu cần. Tắt simulator Cloud trên laptop trước khi chạy Local nếu cổng 4001 đang mở.
+
+| Thành phần | Địa chỉ |
+|---|---|
+| Web 3D | http://localhost:5173/login/ |
+| Node-RED | http://127.0.0.1:1880/ |
+| Mobile Gateway | http://127.0.0.1:8092 qua ADB reverse |
+| Aedes | tcp://127.0.0.1:28870 |
+| Wokwi Serial | rfc2217://127.0.0.1:4000 |
+
+Đăng nhập bằng operator hoặc viewer. Mật khẩu Local nằm trong %LOCALAPPDATA%\IoT-Final-Local\local-accounts.json. Giữ file trên máy. Start giữ lại SQLite Local. IOT_FREEZE_LOCAL_HOME cho phép dùng một runtime Local đã chuẩn bị trên chính máy đó.
+
+### Android
+
+Giải nén Flood-Monitor-Local.apk từ bộ bàn giao và dùng serial hiển thị bởi adb devices:
+
+~~~powershell
+adb -s emulator-5554 reverse tcp:8092 tcp:8092
+adb -s emulator-5554 install -r .\Flood-Monitor-Local.apk
+adb -s emulator-5554 shell am start -n com.huit.group03.floodmonitor.local/com.huit.group03.floodmonitor.MainActivity
+~~~
+
+APK debug có package .local, chỉ kết nối Gateway loopback qua ADB reverse. Nếu muốn tự build, chạy Setup-IoT-Local.ps1 -BuildAndroid, sau đó Start-IoT-Local.ps1 -Android -AndroidSerial với serial tương ứng.
+
+### Trình tự bảo vệ
+
+1. DEMO. Kiểm tra mô hình 3D/camera, đặt 0%, AUTO Hysteresis 70/40 và mưa 100%. Bơm bật khi qua 70%. Theo dõi đỉnh 90–95%, tắt mưa, kiểm tra bơm giữ ON trong vùng trễ rồi OFF ở 40% hoặc thấp hơn. Thử Pause, Resume, Reset, Replay và tốc độ. So DEMO Web/Mobile tại 55% và 80%, kiểm tra LIVE tách biệt.
+2. LIVE. Mở Wokwi Serial và đợi Wi-Fi, MQTT, Authentication PASS và ONLINE. Khởi đầu 0%, khô, AUTO Hysteresis 70/40. Bật mưa từ Mobile. Quan sát biến trở và công tắc Wokwi. Kiểm tra 50% OFF, qua 70% ON, tắt mưa ở 85–95%, 60% vẫn ON, dưới 40% OFF.
+3. Chọn Auto Drain và đợi nước về 0% và bơm OFF. Đổi MANUAL, đặt mức khoảng 80%, bật bơm từ Mobile và ghi ACK. Tắt bơm ở khoảng 50%, ghi ACK và so trạng thái hai client.
+4. Đổi AUTO Hysteresis 65/35. Kiểm tra bật quanh 67%, tắt khi xuống 35%. Khôi phục 70/40. Kiểm tra bốn flow, quyền Operator/Viewer, khả năng phục hồi sau khi mất telemetry, 8 KPI, 2 biểu đồ và sự kiện. Dùng đúng khoảng thời gian và nguồn.
+5. Telegram Local mặc định tắt. Chỉ thử bot đã được cấu hình riêng và cho phép gửi. File ngoài repo telegram.local.json nhận các trường enabled, token và chatId. Giữ credential production ngoài Local.
+6. Trả về 0%, khô, AUTO Hysteresis 70/40 và bơm OFF. Giữ Web, Mobile, Wokwi/Serial, Node-RED và Controller đang mở. Khi cần dừng, dừng simulator trong VS Code rồi chạy Stop-IoT-Local.ps1.
+
+[Hướng dẫn Cloud riêng](00_START_HERE.md)

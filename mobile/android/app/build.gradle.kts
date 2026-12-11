@@ -42,6 +42,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (providers.environmentVariable("IOT_ANDROID_LOCAL").orNull == "true") {
+                applicationIdSuffix = ".local"
+            }
+        }
         release {
             if (releaseKey.isPresent) signingConfig = signingConfigs.getByName("iotRelease")
         }

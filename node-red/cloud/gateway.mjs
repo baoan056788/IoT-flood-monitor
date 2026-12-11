@@ -58,9 +58,11 @@ async function readJson(req) {
 
 export async function startGateway({ origin, operator, viewer, tcpPort = 0, port = 0,
   nodeRedPort = 1881, now = Date.now, accounts, sessionTtl, historyFile, device = 'esp32-01',
-  controllerSecret, recordDemo = false } = {}) {
+  controllerSecret, recordDemo = false, local = false } = {}) {
   const site = new URL(origin);
-  if (site.protocol !== 'https:' || site.origin !== origin || !operator || !viewer || operator === viewer) {
+  const loopbackDemo = local && origin === 'http://localhost:5173';
+  if ((site.protocol !== 'https:' && !loopbackDemo) || site.origin !== origin ||
+      (local && !loopbackDemo) || !operator || !viewer || operator === viewer) {
     throw new Error('Cloud requires an HTTPS origin and separate account names');
   }
   const auth = accounts && createWebAuth({ origin, accounts, now, ttl: sessionTtl });

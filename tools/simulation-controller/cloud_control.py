@@ -19,7 +19,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class CloudControl:
-    def __init__(self, path, stop):
+    def __init__(self, path, stop, local=False):
         self.commands = queue.Queue(maxsize=1)
         self.status = {"ready": False, "switches": False, "status": "WAITING"}
         self.result = None
@@ -30,6 +30,7 @@ class CloudControl:
         self.next_probe = 0
         self.stop = stop
         self.path = path
+        self.local = local
         self.last_contact = float("-inf")
         if path.is_file():
             threading.Thread(target=self.run, daemon=True).start()
@@ -39,7 +40,8 @@ class CloudControl:
             config = json.loads(self.path.read_text(encoding="utf-8-sig"))
             origin, token = config["origin"], config["token"]
             url = urlsplit(origin)
-            if (url.scheme != "https" or not url.hostname or url.username or url.password
+            valid_origin = origin == "http://127.0.0.1:8092" if self.local else url.scheme == "https"
+            if (not valid_origin or not url.hostname or url.username or url.password
                     or url.path or url.query or url.fragment or not re.fullmatch("[a-f0-9]{64}", token)):
                 return
         except (ValueError, KeyError, OSError):

@@ -49,6 +49,8 @@ venv/
 *.webm
 web-accounts.json
 cloud-control.json
+local-accounts.json
+telegram.local.json
 deployment.json
 known_hosts
 .handover-npm-cache/

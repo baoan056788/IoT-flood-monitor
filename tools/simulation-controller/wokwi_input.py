@@ -1,10 +1,12 @@
 """Target the existing Wokwi potentiometer through its Windows UIA range."""
 import ctypes
 from ctypes import wintypes
+import os
 import re
 import time
 
-TITLE = re.compile(r"^Wokwi Simulator - wokwi-cloud - Visual Studio Code$")
+WORKSPACE = os.environ.get("IOT_LOCAL_WOKWI_LABEL", "wokwi-cloud")
+TITLE = re.compile(r"^Wokwi Simulator - " + re.escape(WORKSPACE) + r" - Visual Studio Code$")
 
 class TargetUnavailable(RuntimeError):
     pass
@@ -31,7 +33,7 @@ def window_handle():
 
     user.EnumWindows(visit, 0)
     if len(found) != 1:
-        raise TargetUnavailable("Open one Wokwi Simulator tab in the wokwi-cloud workspace.")
+        raise TargetUnavailable(f"Open one Wokwi Simulator tab in the {WORKSPACE} workspace.")
     return found[0]
 
 

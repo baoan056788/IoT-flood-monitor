@@ -5,6 +5,7 @@ const path = require("path");
 // Nạp node-red/.env (dạng KEY=VALUE) vào biến môi trường.
 // Biến đã đặt sẵn trong shell được ưu tiên hơn giá trị trong file.
 (function loadEnv() {
+  if (process.env.IOT_LOCAL_DEMO === "1") return;
   const file = path.join(__dirname, ".env");
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {

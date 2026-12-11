@@ -5,8 +5,17 @@ import 'package:http/http.dart' as http;
 
 typedef Json = Map<String, dynamic>;
 
+const localDemo = bool.fromEnvironment('IOT_LOCAL_DEMO');
+const localGateway = 'http://127.0.0.1:8092';
+
 Uri parseOrigin(String value) {
   final uri = Uri.parse(value.trim());
+  if (localDemo) {
+    if (uri.toString() != localGateway && uri.toString() != '$localGateway/') {
+      throw const FormatException('Bản Local dùng Gateway qua ADB reverse.');
+    }
+    return Uri.parse(localGateway);
+  }
   if (uri.scheme != 'https' ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||

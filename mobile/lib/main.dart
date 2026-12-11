@@ -9,7 +9,7 @@ import 'iot_client.dart';
 
 void main() => runApp(const FloodApp());
 
-const defaultOrigin = String.fromEnvironment(
+const defaultOrigin = localDemo ? localGateway : String.fromEnvironment(
   'IOT_ORIGIN',
   defaultValue: 'https://3-27-162-133.sslip.io',
 );
