@@ -2,6 +2,12 @@
 
 Trạng thái bàn giao: WAITING_FOR_MANUAL_WEB_ACCEPTANCE. Chủ dự án sẽ nghiệm thu trực tiếp Web 3D và Node-RED bằng trình duyệt của mình.
 
+### Kiểm tra lại Python Controller
+
+- `Start-IoT-Local.ps1` mặc định chạy Python Controller ngầm và Automatic. `-DebugController` chỉ mở giao diện chẩn đoán khi khởi động supervisor mới; Local Debug cũng bắt đầu ở Automatic. `Start-Simulation.ps1` là launcher riêng của LIVE Cloud.
+- Trong phiên kiểm tra, Wokwi đang Pause. TCP Serial còn kết nối nhưng Controller không nhận được mẫu mới. Chạy tiếp Wokwi giúp cùng tiến trình Controller trở lại Automatic. Đóng tab simulator làm cổng 4000 ngừng lắng nghe; mở lại Wokwi giúp cùng tiến trình tự kết nối và xác nhận mẫu ADC mới. Cả hai ca không bấm Start / Resume trên Controller. Gateway, Web và Node-RED giữ nguyên tiến trình.
+- Log Serial thực tế đã lưu cho thấy khi mưa và bơm tắt, nước tăng 0% → 69,89%. Một lượt Auto Drain trong phiên Debug đang chạy cho thấy khi bơm bật và không mưa, nước giảm 79,95% → 0%. Lượt kiểm tra lại kết nối chạy ở mức 0% để tránh phát sinh tin Telegram. 10 test Controller đạt.
+
 ## Nghiệm thu bản sửa Controller
 
 - Tái hiện HTTP 409 bằng cách gửi tiếp lệnh ngay sau khi đổi chế độ. Heartbeat còn kết nối, nhưng status và telemetry MQTT có lúc báo hai chế độ khác nhau. Trong các mẫu UI Automation, trạng thái công tắc cũng đi trước Serial một nhịp đo.

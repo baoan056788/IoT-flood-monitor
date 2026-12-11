@@ -6,11 +6,17 @@ Mở PowerShell 7 tại repo. Cần Git, Node.js 22+, VS Code, Python, PlatformI
 git clone --branch feat/final-team-handover https://github.com/baoan056788/IoT-flood-monitor.git
 cd IoT-flood-monitor
 ./deploy/local/Setup-IoT-Local.ps1
-./deploy/local/Start-IoT-Local.ps1 -DebugController
+./deploy/local/Start-IoT-Local.ps1
 ./deploy/local/Check-IoT-Local.ps1 | Format-Table -AutoSize
 ~~~
 
 Setup build esp32dev_qa. Start mở checkout đang dùng. Trong đúng cửa sổ đó, chạy **Wokwi: Start Simulator**, dùng diagram.json và wokwi.toml sẵn có. Chủ máy tự quyết định Workspace Trust và xử lý license Wokwi nếu cần. Tắt simulator Cloud trên laptop trước khi chạy Local nếu cổng 4001 đang mở.
+
+Python Controller chạy ngầm ở chế độ Automatic ngay khi khởi động Local. Controller chờ Serial RFC2217 cổng 4000 và tự hoạt động khi nhận được mẫu ESP32 mới hợp lệ. Khi Wokwi dừng hoặc mất kết nối, Controller chờ mẫu mới rồi tự phục hồi. Giữ tab Wokwi Simulator hiển thị để Windows UI Automation nhận đúng biến trở.
+
+Chỉ thêm `-DebugController` khi muốn hiện cửa sổ Controller. Debug Local vẫn tự vào Automatic. Tham số này chỉ có hiệu lực khi khởi động supervisor mới. `tools/simulation-controller/Start-Simulation.ps1` là launcher riêng của LIVE Cloud, dùng cổng 4001. Local khởi động Controller qua `Start-IoT-Local.ps1`.
+
+Nếu thấy `Waiting for fresh Serial`, kiểm tra Wokwi đang chạy và terminal Serial có số đo ESP32 mới. Nếu Wokwi đang Pause, bấm nút chạy tiếp **trên Wokwi**. Controller sẽ tự nối lại, không cần bấm **Start / Resume** trong cửa sổ Debug.
 
 | Thành phần | Địa chỉ |
 |---|---|
