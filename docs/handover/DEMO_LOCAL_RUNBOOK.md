@@ -20,7 +20,15 @@ Setup build esp32dev_qa. Start mở checkout đang dùng. Trong đúng cửa s�
 | Aedes | tcp://127.0.0.1:28870 |
 | Wokwi Serial | rfc2217://127.0.0.1:4000 |
 
-Trên máy nghiệm thu, VS Code/Wokwi mở cổng RFC2217 4000 ở địa chỉ ::. Check-IoT-Local.ps1 cảnh báo khi thấy địa chỉ ngoài loopback. Chạy trình diễn trên máy Local và giữ cổng Serial trong phạm vi mạng tin cậy.
+Trên máy nghiệm thu, VS Code/Wokwi mở RFC2217 TCP 4000 ở địa chỉ ::. Windows Firewall đang thực thi rule `IoT-Final-Local-Wokwi-RFC2217-NonLoopback` cho mọi network profile. Rule chỉ chặn kết nối inbound TCP 4000 từ địa chỉ ngoài loopback IPv4/IPv6. Python Controller tiếp tục dùng 127.0.0.1. Check-IoT-Local.ps1 vẫn cảnh báo dựa vào địa chỉ bind.
+
+Xem rule và các bộ lọc. Rollback chỉ xóa đúng rule Local đã thêm. Chạy lệnh rollback trong PowerShell Administrator khi cần khôi phục policy trước đó.
+
+~~~powershell
+Get-NetFirewallRule -PolicyStore ActiveStore -Name IoT-Final-Local-Wokwi-RFC2217-NonLoopback
+Get-NetFirewallRule -PolicyStore ActiveStore -Name IoT-Final-Local-Wokwi-RFC2217-NonLoopback | Get-NetFirewallAddressFilter
+Remove-NetFirewallRule -PolicyStore PersistentStore -Name IoT-Final-Local-Wokwi-RFC2217-NonLoopback
+~~~
 
 Đăng nhập bằng operator hoặc viewer. Mật khẩu Local nằm trong %LOCALAPPDATA%\IoT-Final-Local\local-accounts.json. Giữ file trên máy. Start giữ lại SQLite Local. IOT_FREEZE_LOCAL_HOME cho phép dùng một runtime Local đã chuẩn bị trên chính máy đó.
 

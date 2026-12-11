@@ -1,5 +1,7 @@
 # LOCAL_DEMO_ACCEPTANCE — PARTIAL
 
+Trạng thái bàn giao: WAITING_FOR_MANUAL_WEB_ACCEPTANCE. Chủ dự án sẽ nghiệm thu trực tiếp Web 3D và Node-RED bằng trình duyệt của mình.
+
 ## Nghiệm thu bản sửa Controller
 
 - Tái hiện HTTP 409 bằng cách gửi tiếp lệnh ngay sau khi đổi chế độ. Heartbeat còn kết nối, nhưng status và telemetry MQTT có lúc báo hai chế độ khác nhau. Trong các mẫu UI Automation, trạng thái công tắc cũng đi trước Serial một nhịp đo.
@@ -7,14 +9,14 @@
 - Gateway nhận vào hàng đợi khi status và telemetry đều còn mới, thiết bị đã xác thực và Controller sẵn sàng. Gateway chỉ giao việc khi chế độ MQTT hội tụ. Lệnh mất dữ liệu mới hoặc quá hạn vẫn bị chặn. APPLIED vẫn cần phản hồi vật lý đúng từ Serial.
 - Sau khi nạp bản sửa vào chính stack Local, chạy 16 lượt liên tiếp gồm bật/tắt mưa và MANUAL/AUTO, xen kẽ xác thực Web session và Android Basic. Cả 16 nhận APPLIED. Không có HTTP 409 trong phép thử, kể cả khi gửi lệnh tiếp theo trong lúc Gateway chờ MQTT hội tụ. Điều chỉnh biến trở về 0% cũng nhận APPLIED.
 - Node-RED trả đủ bốn flow. API Web và Mobile trả số liệu giống hệt nhau cho từng nguồn trong cùng khoảng 11:40–12:19 giờ Việt Nam. DEMO có 65 mẫu, LIVE có 906 mẫu, mỗi nguồn 8 bucket.
-- Browser Use đã từ chối mở origin Local, nên lượt này chưa nghiệm thu trực tiếp camera, 3D hoặc biểu đồ phía trình duyệt. Kiểm tra API Web không được tính là kiểm tra giao diện.
+- Browser Use không mở được hai origin Local. Theo quyết định của chủ dự án, việc kiểm tra camera, 3D, điều khiển DEMO/LIVE, đối chiếu Web/Mobile và Editor Node-RED chuyển sang nghiệm thu thủ công.
 - Telegram Local là NOT_TESTED vì thiếu cấu hình người nhận cá nhân riêng trong runtime Local. Hủy việc gửi nhóm theo yêu cầu. Hạng mục Telegram không chặn bàn giao và cấu hình AWS giữ nguyên.
 
 ## Bằng chứng nghiệm thu Local
 
 | Ca | Kết quả |
 |---|---|
-| Dịch vụ Local | Gateway, Aedes, Web và Node-RED nghe loopback. Bốn flow Authentication, Collect, Control, Keep_alive đang hoạt động. VS Code/Wokwi lắng nghe RFC2217 cổng 4000 ở địa chỉ :: trên máy nghiệm thu, dù Python Controller kết nối qua 127.0.0.1. |
+| Dịch vụ Local | Gateway, Aedes, Web và Node-RED nghe loopback. Bốn flow Authentication, Collect, Control, Keep_alive đang hoạt động. VS Code/Wokwi vẫn bind RFC2217 TCP 4000 ở địa chỉ ::. Windows Firewall đã áp dụng rule inbound chặn đúng TCP 4000 ngoài loopback cho IPv4 và IPv6. Đã thử kết nối qua 127.0.0.1 và ::1, xác minh phiên Serial Controller qua 127.0.0.1 và trạng thái LIVE sau áp dụng. Phạm vi chặn được xác minh bằng policy đang thực thi trên máy, chưa đo từ một máy khác. |
 | DEMO qua API thật | Khởi đầu 0%, Hysteresis 70/40, mưa 100%. Quan sát 53,2% OFF, 73,2% ON, đỉnh 95,2%, tắt mưa rồi 59% vẫn ON và 40% OFF. Tốc độ 4×, Pause, Resume, Reset và Start lại đã chạy qua API. |
 | Đồng bộ DEMO | Web session và Mobile Basic cùng trả 55% và 80%. Anonymous nhận 401, Viewer nhận 403 khi điều khiển. Trạng thái DEMO và LIVE tách biệt trong phép thử. |
 | Dữ liệu DEMO | API SQLite trả KPI, bucket và phản hồi nhật ký sự kiện đúng nguồn. Đã thấy 8 KPI và 2 biểu đồ trên Android. Giao diện Web còn chờ xác minh. |
