@@ -112,7 +112,9 @@ export function bindCloudSimulation({ demoPanel, livePanel, onDemo }) {
     renderLive(state) {
       const canWrite = account?.role === "operator" && environment?.ready && state.waterLevel != null && !busy;
       water.disabled = !canWrite;
-      rain.disabled = mode.disabled = !canWrite || !environment.switches;
+      mode.disabled = !canWrite || !environment.switches;
+      rain.indeterminate = state.rainEnabled == null;
+      rain.disabled = mode.disabled || rain.indeterminate;
       if (!dragging && !busy) {
         water.value = state.waterLevel ?? 0;
         output.value = state.waterLevel == null ? "—" : Math.round(state.waterLevel) + "%";

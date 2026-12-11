@@ -11,25 +11,18 @@ export function mountTelegramSettings({refreshIcons,onSettings}={}){
   '<p data-status role="status">Đang tải cấu hình…</p><p data-delivery></p>'+
   '<label class="telegram-switch">Bật cảnh báo Telegram<input type="checkbox" role="switch" data-enabled disabled></label>'+
   '<label class="telegram-switch">Gửi Telegram khi chạy DEMO<input type="checkbox" role="switch" data-demo disabled></label>'+
-  '<div class="telegram-actions"><button type="button" data-test disabled>Gửi thông báo thử</button>'+
-  '<a data-bot hidden target="_blank" rel="noopener noreferrer">Mở Telegram Bot</a></div>'+
-  '<p data-message aria-live="polite"></p><details><summary>Hướng dẫn cấu hình Bot</summary>'+
-  '<p>Tạo Bot bằng BotFather, mở cuộc trò chuyện và nhấn Start. Thiết lập token và Chat ID trong tệp .env cục bộ của Node-RED, rồi khởi động lại runtime.</p>'+
-  '<p>Xem <code>docs/final-09/TELEGRAM_SETUP_GUIDE.md</code> trong project.</p></details>';
+  '<p data-message aria-live="polite"></p>';
  const $=selector=>panel.querySelector(selector);
- const enabled=$('[data-enabled]'),demo=$('[data-demo]'),sendTest=$('[data-test]'),message=$('[data-message]');
- const bot=$('[data-bot]');
- let snapshot,busy=false,requestId=0,lastApplied=0,demoConfigKey,testRequested=false;
+ const enabled=$('[data-enabled]'),demo=$('[data-demo]'),message=$('[data-message]');
+ let snapshot,busy=false,requestId=0,lastApplied=0,demoConfigKey;
  function render(){
   const data=snapshot;
   enabled.disabled=demo.disabled=!data||busy;
-  sendTest.disabled=!data||busy||data.service.state!=='READY'||testRequested;
   enabled.checked=data?.enabled??false;
   demo.checked=data?.demoEnabled??false;
   if(!data){
    $('[data-status]').textContent='Không kết nối được dịch vụ cấu hình Telegram';
    $('[data-delivery]').textContent='';
-   bot.hidden=true;
    return;
   }
   const {service}=data;
@@ -38,18 +31,6 @@ export function mountTelegramSettings({refreshIcons,onSettings}={}){
   $('[data-delivery]').textContent=service.transportConfigured?[
    ['LIVE',service.live],['DEMO',service.demo],['Tin thử',service.test],
   ].map(([name,channel])=>name+' · '+(statusLabel[channel.lastResult]??channel.lastResult)).join(' | '):'';
-  if(testRequested&&['API_ACCEPTED','DELIVERY_FAILED','DELIVERY_UNKNOWN','DISABLED','NOT_CONFIGURED','CONFIG_ERROR'].includes(service.test.lastResult)){
-   message.textContent=statusLabel[service.test.lastResult]??'Dịch vụ không khả dụng.';
-   testRequested=false;
-   sendTest.disabled=busy||service.state!=='READY';
-  }
-  if(/^[A-Za-z][A-Za-z0-9_]{1,28}bot$/i.test(data.botUsername??'')){
-   bot.href='https://t.me/'+data.botUsername;
-   bot.hidden=false;
-  }else{
-   bot.removeAttribute('href');
-   bot.hidden=true;
-  }
  }
  function update(data,id){
   if(id<lastApplied)return;
@@ -59,9 +40,9 @@ export function mountTelegramSettings({refreshIcons,onSettings}={}){
   if(key!==demoConfigKey){demoConfigKey=key;onSettings?.(data);}
   render();
  }
- async function req(path,method='GET',body){
+ async function requestSettings(method='GET',body){
   const headers=method==='GET'?methodHeaders:{...methodHeaders,'Content-Type':'application/json','X-CSRF-Token':snapshot.csrfToken};
-  const response=await fetch('/api/notifications/'+path,{
+  const response=await fetch('/api/notifications/settings',{
    method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(5000),
   });
   if(!response.ok)throw Error(String(response.status));
@@ -69,7 +50,7 @@ export function mountTelegramSettings({refreshIcons,onSettings}={}){
  }
  async function refresh(){
   const id=++requestId;
-  try{update(await req('settings'),id);}
+  try{update(await requestSettings(),id);}
   catch{update(null,id);}
  }
  async function save(){
@@ -77,24 +58,12 @@ export function mountTelegramSettings({refreshIcons,onSettings}={}){
   const changes={revision:snapshot.revision,enabled:enabled.checked,demoEnabled:demo.checked};
   busy=true;render();
   const id=++requestId;
-  try{update(await req('settings','PUT',changes),id);message.textContent='Đã lưu cấu hình Telegram.';}
+  try{update(await requestSettings('PUT',changes),id);message.textContent='Đã lưu cấu hình Telegram.';}
   catch{message.textContent='Không lưu được. Đã tải lại trạng thái từ máy chủ.';await refresh();}
   finally{busy=false;render();}
  }
  enabled.addEventListener('change',save);
  demo.addEventListener('change',save);
- sendTest.addEventListener('click',async()=>{
-  if(busy||!snapshot||testRequested)return;
-  busy=true;render();
-  try{
-   await req('test','POST',{});
-   testRequested=true;
-   message.textContent='Đã đưa tin thử vào hàng đợi.';
-   await refresh();
-  }catch(error){
-   message.textContent=error.message==='429'?'Vui lòng chờ ít nhất 60 giây giữa hai tin thử.':'Không thể đưa tin thử vào hàng đợi.';
-  }finally{busy=false;render();}
- });
  refreshIcons?.();
  void refresh();
  setInterval(()=>{if(!busy&&!document.hidden)void refresh();},2500);

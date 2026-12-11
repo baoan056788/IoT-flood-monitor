@@ -247,16 +247,17 @@ export class LiveAdapter {
   snapshot(animationSeconds = 0) {
     const t = this.telemetry(APP.telemetry).value;
     const st = this.telemetry(APP.status).value;
+    const online = st?.auth === "PASS" && st.online;
     return {
       source: "LIVE", simulationStatus: "live",
       controlMode: t?.mode ?? null,
       autoStrategy: t?.autoStrategy ?? null,
       thresholds: this.confirmedThresholds,
       waterLevel: t?.water ?? null,
-      rainEnabled: t?.rain ?? null,
+      rainEnabled: online ? t?.rain ?? null : null,
       pumpState: t?.pump ?? null,
       // ONLINE chỉ khi Node-RED còn phát status và báo thiết bị đã PASS + còn keepalive.
-      systemStatus: st ? (st.auth === "PASS" && st.online ? "ONLINE" : "OFFLINE") : null,
+      systemStatus: st ? (online ? "ONLINE" : "OFFLINE") : null,
       auth: st?.auth ?? null,
       pumpOutflow: null, // không có cảm biến lưu lượng
       // Hiệu ứng bơm chỉ minh họa. Telemetry vẫn là nguồn duy nhất của mực nước LIVE.

@@ -224,7 +224,10 @@ def main():
     kernel.CreateMutexW.restype = ctypes.c_void_p
     kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    mutex = kernel.CreateMutexW(None, False, "Local\\IoTFloodSimulationController")
+    mutex_name = "Local\\IoTFloodSimulationController"
+    if LOCAL_DEMO:
+        mutex_name += "-LocalDemo"
+    mutex = kernel.CreateMutexW(None, False, mutex_name)
     if not mutex:
         raise ctypes.WinError(ctypes.get_last_error())
     if ctypes.get_last_error() == 183:

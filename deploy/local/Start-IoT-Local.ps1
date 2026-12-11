@@ -2,8 +2,8 @@ param([switch]$NoOpen, [switch]$Android, [switch]$DebugController, [string]$Andr
 . (Join-Path $PSScriptRoot 'Local-Runtime.ps1')
 if (-not (Get-IoTLocalOwner)) {
     if (-not (Test-Path -LiteralPath (Join-Path $localWorkspace '.pio/build/esp32dev_qa/firmware.bin'))) { throw 'Run Setup-IoT-Local.ps1 first.' }
-    $busy = @(Get-NetTCPConnection -State Listen -LocalPort 1880,4000,4001,5173,8092,28870 -ErrorAction SilentlyContinue)
-    if ($busy) { throw "Ports already occupied: $($busy.LocalPort -join ', '). Stop the conflicting session, including a Cloud simulator if port 4001 is in use." }
+    $busy = @(Get-NetTCPConnection -State Listen -LocalPort 1880,4000,5173,8092,28870 -ErrorAction SilentlyContinue)
+    if ($busy) { throw "Local ports already occupied: $($busy.LocalPort -join ', '). Stop the conflicting Local preview or simulator before starting." }
     Remove-Item -LiteralPath $localStop,$localState -ErrorAction SilentlyContinue
     $launch = @(('"{0}"' -f $localLauncher), ('"{0}"' -f $localRuntime))
     if ($DebugController) { $launch += 'debug' }

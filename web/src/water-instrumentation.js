@@ -1,83 +1,75 @@
 import * as T from "three";
-import { WATER, waterSurfaceHeight, flowVisible } from "./water-model.js";
+import { WATER, waterSurfaceHeight, flowVisible, floodDisplayBand } from "./water-model.js";
+
+const gaugeX = 4.53;
+const gaugeZ = 2.23;
+const steel = "#a6b4b8";
+
 export function createWaterInstrumentation(scene, host) {
   const group = new T.Group();
+  group.name = "Water instrumentation";
   scene.add(group);
-  const owned = [];
+  const materials = new Map();
   function box(w, h, d, x, y, z, color) {
-    const m = new T.Mesh(
-      new T.BoxGeometry(w, h, d),
-      new T.MeshStandardMaterial({ color, roughness: 0.6 }),
-    );
-    m.position.set(x, y, z);
-    group.add(m);
-    return m;
+    if (!materials.has(color)) {
+      materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.56, metalness: 0.24 }));
+    }
+    const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), materials.get(color));
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
   }
-  // Pit liner has a front cutaway. The original architectural slab is locally cut in the asset material.
+  // Pit liner has a front cutaway. The slab opening remains defined by the house asset.
   box(1.28, 0.07, 1.28, 4, WATER.bottom - 0.035, 2.8, "#586567");
   box(0.06, 0.6, 1.28, 3.37, -0.26, 2.8, "#899797");
   box(0.06, 0.6, 1.28, 4.63, -0.26, 2.8, "#899797");
   box(1.28, 0.6, 0.06, 4, -0.26, 2.17, "#899797");
   for (const x of [3.35, 4.65]) box(0.08, 0.08, 1.4, x, 0.07, 2.8, "#455a61");
   box(1.4, 0.08, 0.08, 4, 0.07, 2.1, "#455a61");
-  const gaugeX = 3.45,
-    gaugeZ = 3.32;
-  const gaugeBack = box(0.2, 1, 0.06, gaugeX, 0.04, gaugeZ, "#e1e8e7");
-  const gaugeMarks = [];
-  for (let p = 0; p <= 100; p += 10) {
-    const color = p >= 70 ? "#ca624b" : p >= 40 ? "#c8a252" : "#37998e";
-    const mesh = box(
-      p % 20 === 0 ? 0.19 : 0.11,
-      0.012,
-      0.025,
-      gaugeX,
-      0,
-      gaugeZ + 0.045,
-      color,
-    );
-    gaugeMarks.push({ percent: p, mesh });
+
+  const top = waterSurfaceHeight(100);
+  const scaleBackground = "#f5f7f6";
+  const scaleInk = "#101a20";
+  box(0.42, top - WATER.bottom + 0.17, 0.055, gaugeX, (top + WATER.bottom) / 2, gaugeZ, scaleBackground);
+  for (const y of [0.42, 2.74]) {
+    box(0.70, 0.055, 0.065, 4.78, y, gaugeZ - 0.05, steel);
+    box(0.05, 0.16, 0.135, 5.11, y, gaugeZ - 0.05, steel);
   }
-  function label(text, color) {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 64;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#fffffff0";
-    ctx.fillRect(0, 0, 256, 64);
-    ctx.fillStyle = color;
-    ctx.font = "bold 24px Arial";
-    ctx.fillText(text, 8, 41);
-    const tex = new T.CanvasTexture(c);
-    owned.push(tex);
-    const sprite = new T.Sprite(
-      new T.SpriteMaterial({ map: tex, depthTest: true }),
-    );
-    sprite.scale.set(0.9, 0.225, 1);
-    group.add(sprite);
-    return sprite;
+  function printScaleNumber(percent, y) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    context.fillStyle = scaleBackground;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = scaleInk;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.font = "bold 46px sans-serif";
+    context.fillText(percent + "%", 80, 33);
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+    const face = new T.Mesh(new T.PlaneGeometry(0.23, 0.112),
+      new T.MeshBasicMaterial({ map: texture, toneMapped: false }));
+    face.name = "Scale number " + percent + "%";
+    face.position.set(gaugeX - 0.081, y, gaugeZ + 0.033);
+    group.add(face);
   }
-  for (const [p, text, color] of [
-    [0, "0%", "#398f88"],
-    [100, "100%", "#b64f3e"],
-  ]) {
-    const mesh = label(text, color);
-    mesh.position.set(gaugeX - 0.58, 0, gaugeZ + 0.07);
-    gaugeMarks.push({ percent: p, mesh });
+
+  for (let percent = 0; percent <= 100; percent += 10) {
+    const y = waterSurfaceHeight(percent);
+    const numbered = [0, 10, 40, 70, 100].includes(percent);
+    box(numbered ? 0.17 : 0.11, numbered ? 0.023 : 0.016, 0.01,
+      gaugeX + 0.108, y, gaugeZ + 0.032, scaleInk).name =
+      "Gauge " + percent + "%";
+    if (numbered) printScaleNumber(percent, y);
   }
-  const pumpTicks = [
-    box(0.27, 0.022, 0.026, gaugeX + 0.18, 0, gaugeZ + 0.06, "#f2ea1e"),
-    box(0.27, 0.022, 0.026, gaugeX - 0.18, 0, gaugeZ + 0.06, "#0c1b48"),
-  ];
-  const marker = box(0.3, 0.045, 0.06, gaugeX, 0.04, gaugeZ + 0.1, "#269c94");
+  const colliders = group.children.slice();
+  const marker = box(0.44, 0.033, 0.038, gaugeX, WATER.bottom, gaugeZ + 0.064, "#097eaa");
+  marker.name = "Current water marker";
   const readout = document.createElement("div");
   readout.className = "sensor-readout";
   host.append(readout);
-  const overlay=document.createElement("div");overlay.className="gauge-overlay";overlay.innerHTML=`<b>SIMULATED · Water Sensor</b><div class="gauge-track"><span style="top:0">100%</span><span style="top:30%">70% · Ngập</span><span style="top:60%">40% · An toàn</span><em data-pump="on"></em><em data-pump="off"></em><span style="top:100%">0%</span><i></i></div><small></small><div class="gauge-pump-label"></div>`;host.append(overlay);
-  const pumpMarks = [...overlay.querySelectorAll("[data-pump]")];
-  const pumpLabel = overlay.querySelector(".gauge-pump-label");
-  const note = document.createElement("div");
-  note.className = "gauge-note";
-  host.append(note);
   const pitWater = new T.Mesh(
     new T.BoxGeometry(1.2, 1, 1.2),
     new T.MeshPhysicalMaterial({
@@ -90,6 +82,7 @@ export function createWaterInstrumentation(scene, host) {
     }),
   );
   pitWater.position.set(4, 0, 2.8);
+  pitWater.name = "Sump water";
   group.add(pitWater);
   const intake = [];
   const geo = new T.SphereGeometry(0.045, 8, 6),
@@ -105,62 +98,25 @@ export function createWaterInstrumentation(scene, host) {
     group.add(m);
     splash.push(m);
   }
-  const top = waterSurfaceHeight(100);
-  gaugeBack.scale.y = top - WATER.bottom + 0.08;
-  gaugeBack.position.y = (top + WATER.bottom) / 2;
-  for (const { percent, mesh } of gaugeMarks) mesh.position.y = waterSurfaceHeight(percent);
-  let prev = null;
-  let previousSource;
-  const metres = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   return {
+    colliders,
     readout,
     projectReadout(height, camera, target) {
-      return target.set(gaugeX - 0.3, height, gaugeZ).project(camera);
+      return target.set(gaugeX - 0.24, height, gaugeZ).project(camera);
     },
-    update(s, explain) {
+    update(s, height) {
       const level = s.waterLevel;
-      overlay.hidden=level==null;overlay.querySelector("i").style.top=`${100-(level??0)}%`;overlay.querySelector("b").textContent=`${s.source} · ${level?.toFixed(1)??"—"}%`;
-      if (s.source !== previousSource) {
-        overlay.querySelector("small").textContent = s.source === "DEMO" ? "Thang ngập chuẩn hóa" : "Phần trăm cảm biến";
-        previousSource = s.source;
-        prev = null;
-      }
-      const pair = s.controlMode === "AUTO" && s.autoStrategy === "HYSTERESIS" ? s.thresholds : null;
-      const marks = [pair?.pumpOnThreshold, pair?.pumpOffThreshold];
-      marks.forEach((percent, index) => {
-        const tick = pumpTicks[index];
-        tick.visible = explain && percent != null;
-        pumpMarks[index].hidden = percent == null;
-        if (percent != null) {
-          tick.position.y = waterSurfaceHeight(percent);
-          pumpMarks[index].style.top = (100 - percent) + "%";
-        }
-      });
-      const pumpText = pair ? "Bơm · Bật " + pair.pumpOnThreshold + "% / Tắt " + pair.pumpOffThreshold + "%" : "";
-      if (pumpLabel.textContent !== pumpText) pumpLabel.textContent = pumpText;
-      const h = waterSurfaceHeight(level);
-      const depthText = level == null ? "Chờ dữ liệu"
-        : level <= 0 ? "Khô" : h <= WATER.floor ? "Nước trong hố thu"
-        : "Trên sàn " + metres.format(h - WATER.floor) + " m";
-      note.textContent = `${s.source} · ${depthText} · Thang 3D: 100% = ${metres.format(top - WATER.floor)} m trên sàn`;
-      const flow = flowVisible(s),
-        t = s.simulationTime || 0;
-      gaugeBack.visible = explain;
-      for (const { mesh } of gaugeMarks) mesh.visible = explain;
-      marker.visible = explain && level != null;
-      marker.position.y = h;
-      marker.material.color.set(
-        level >= 70 ? "#cb614b" : level >= 40 ? "#c39a43" : "#269c94",
-      );
-      const depth = Math.max(0, Math.min(h, WATER.floor) - WATER.bottom);
+      marker.visible = level != null;
+      marker.position.y = height;
+      const depth = Math.max(0, Math.min(height, WATER.floor) - WATER.bottom);
       pitWater.visible = level != null && depth > 0;
       pitWater.scale.y = Math.max(0.001, depth);
       pitWater.position.y = WATER.bottom + depth / 2;
-      const readoutText = explain
-        ? `${s.source} · ${level?.toFixed(1) ?? "—"}% ${prev == null ? "" : level > prev ? "↑" : level < prev ? "↓" : "→"}`
-        : `Mực nước · ${level?.toFixed(1) ?? "—"}%`;
+      const readoutText = level == null ? "Mực nước · —" : "Mực nước · " + level.toFixed(1) + "%";
       if (readout.textContent !== readoutText) readout.textContent = readoutText;
-      if (level != null) prev = level;
+      readout.dataset.band = floodDisplayBand(level);
+      const h = height, flow = flowVisible(s), t = s.simulationTime || 0;
       intake.forEach((m, i) => {
         m.visible = flow;
         const f = (t * 0.8 + i / 8) % 1,
@@ -184,10 +140,7 @@ export function createWaterInstrumentation(scene, host) {
       });
     },
     dispose() {
-      overlay.remove();readout.remove();
-      note.remove();
-      owned.forEach((t) => t.dispose());
+      readout.remove();
     },
   };
 }
-

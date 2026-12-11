@@ -1,5 +1,7 @@
 $liveDirectory = Join-Path $env:LOCALAPPDATA 'IoT-Final11'
 $controllerDirectory = Join-Path $liveDirectory 'simulation-controller'
+$cloudPython = Join-Path $liveDirectory 'final12-venv/Scripts/pythonw.exe'
+$cloudPython = [IO.Path]::GetFullPath($cloudPython)
 $supervisorPath = Join-Path $PSScriptRoot 'Watch-CloudTunnel.ps1'
 $relayPath = Join-Path $PSScriptRoot 'wokwi-tcp-relay.mjs'
 $controllerPath = (Resolve-Path (Join-Path $PSScriptRoot '../../tools/simulation-controller/controller.py')).Path
@@ -16,7 +18,10 @@ function Get-LiveProcesses {
 
 function Find-LiveComponent($processes, [string]$component) {
     switch ($component) {
-        'Controller' { $processes | Where-Object { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -like "*$controllerPath*" } }
+        'Controller' { $processes | Where-Object {
+            $_.Name -eq 'pythonw.exe' -and $_.CommandLine -like "*$controllerPath*" -and
+            $_.CommandLine -like "*$cloudPython*"
+        } }
         'Supervisor' { $processes | Where-Object { $_.Name -eq 'pwsh.exe' -and $_.CommandLine -like "*$supervisorPath*" } }
         'Relay' { $processes | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -like "*$relayPath*" } }
         'Tunnel' {

@@ -6,7 +6,7 @@ import { mountWebAccount } from "./web-account.js";
 import { bindCloudSimulation } from "./cloud-simulation.js";
 import { mountHistory } from "./history.js";
 import { createDemoNotificationPublisher } from "./demo-notifications.js";
-import { decisionText, sensorText } from "./water-model.js";
+import { decisionText, sensorText, floodDisplayBand, sceneInstrumentState } from "./water-model.js";
 import { DEFAULT_THRESHOLDS, loadDemoThresholds, saveDemoThresholds, hysteresisRule } from "./hysteresis.js";
 import { makeThresholdControls } from "./threshold-controls.js";
 import "./style.css";
@@ -67,8 +67,6 @@ let source = "DEMO",
 $("#app").innerHTML =
   `<header><div class="brand">${icon("house")}<div><h1>HỆ THỐNG <em>IOT</em></h1><span>Cảnh báo ngập tầng hầm & tự bơm</span></div></div><nav>${[
     ["overview", "house", "Tổng quan"],
-    ["3d", "box", "Trực quan 3D"],
-    ["chart", "chart-no-axes-combined", "Biểu đồ"],
     ["data", "notebook-text", "Dữ liệu"],
     ["history", "notebook-text", "Lịch sử & Thống kê"],
     ["settings", "settings", "Cài đặt"],
@@ -80,7 +78,7 @@ $("#app").innerHTML =
     .join(
       "",
     )}</nav><div class="connection">${icon("radio")}<div>MQTT<small id="mqtt">Disconnected</small></div></div></header>
-<main class="dashboard"><div class="dashboard-primary"><section class="viewport" aria-label="Trực quan tầng hầm 3D"><div id="scene"><div id="loading">Đang dựng mô hình 3D…</div></div><div class="scene-top"><div class="segmented"><button id="demo" class="active">DEMO</button><button id="live">LIVE</button></div></div><div class="scene-bottom"><button id="explain">${icon("workflow")} Giải thích hệ thống</button></div><div class="camera-bar"><label class="camera-field">${icon("camera")}<span>Góc nhìn</span><select id="camera" aria-label="Góc camera"><option value="overview">Toàn cảnh</option><option value="rain">Mưa & đường dốc</option><option value="esp">ESP32</option><option value="basement">Tầng hầm cắt lớp</option><option value="pump">Máy bơm</option><option value="sensor">Cảm biến</option><option value="drain">Ống thoát nước</option></select></label><button id="reset-camera" title="Reset camera">${icon("rotate-ccw")}</button><label><input id="house" type="checkbox" checked> Hiện nhà</label><label class="camera-field"><span>Chất lượng</span><select id="quality" aria-label="Chất lượng"><option value="high">Cao</option><option value="medium">Cân bằng</option><option value="low">Tiết kiệm GPU</option></select></label></div><div id="explanation" hidden> Cảm biến mưa + mực nước → ESP32 → Điều khiển bơm → GPIO26 / LED → Ống xả <p id="decision"></p></div><div id="detail" hidden></div></section></div>
+<main class="dashboard"><div class="dashboard-primary"><section class="viewport" aria-label="Trực quan tầng hầm 3D"><div id="scene"><div id="loading">Đang dựng mô hình 3D…</div></div><div class="scene-top"><div class="segmented"><button id="demo" class="active">DEMO</button><button id="live">LIVE</button></div></div><div class="scene-bottom"><button id="explain">${icon("workflow")} Chế độ kỹ thuật</button></div><div class="camera-bar"><label class="camera-field">${icon("camera")}<span>Góc nhìn</span><select id="camera" aria-label="Góc camera"><option value="overview">Toàn cảnh</option><option value="rain">Mưa & đường dốc</option><option value="rain-sensor">Cảm biến mưa</option><option value="esp">Tủ điều khiển IoT</option><option value="basement">Tầng hầm cắt lớp</option><option value="pump">Máy bơm</option><option value="sump">Hố thu nước</option><option value="sensor">Thước và đầu dò</option><option value="drain">Ống thoát nước</option></select></label><button id="reset-camera" title="Reset camera">${icon("rotate-ccw")}</button><label><input id="house" type="checkbox" checked> Hiện nhà</label><label class="camera-field"><span>Chất lượng</span><select id="quality" aria-label="Chất lượng"><option value="high">Cao</option><option value="medium">Cân bằng</option><option value="low">Tiết kiệm GPU</option></select></label></div><div id="explanation" hidden> Cảm biến mưa và mực nước → ESP32 → Relay minh họa → Bơm. Đèn ngập dùng mốc 40% và 70%. <p id="decision"></p></div><div id="detail" hidden></div></section></div>
 <aside><section class="card system-card"><div class="section-title"><h3>${icon("activity")}Trạng thái hệ thống</h3><span id="system-status" class="badge">DEMO</span></div>
 <div class="status-grid">
 <div class="stat">${icon("waves")}<span>Mực nước</span><strong id="level">—</strong><small id="water-condition"></small><div class="water-track"><span id="progress"></span></div></div>
@@ -88,14 +86,14 @@ $("#app").innerHTML =
 <div class="stat">${icon("cloud-rain")}<span>Mưa</span><strong id="rain">—</strong></div>
 <div class="stat">${icon("layers")}<span>Chế độ</span><strong id="status-mode">—</strong></div>
 <div class="stat">${icon("target")}<span>Chiến lược</span><strong id="status-strategy">—</strong></div></div></section>
-<section class="card" id="chart-card"><div class="section-title"><h3>${icon("chart-no-axes-combined")}Biểu đồ mực nước</h3><span id="chart-time">Thời gian mô phỏng</span></div><svg id="chart" viewBox="0 0 700 145" role="img" aria-label="Biểu đồ mực nước từ 0 đến 100 phần trăm"></svg><div class="chart-legend"><span>● Mực nước</span><span id="chart-thresholds"></span><span id="chart-alerts">Cảnh báo: ngập ≥70%, an toàn ≤40%</span></div></section>
+<section class="card" id="chart-card"><div class="section-title"><h3>${icon("chart-no-axes-combined")}Biểu đồ mực nước</h3><span id="chart-time">Thời gian mô phỏng</span></div><svg id="chart" viewBox="0 0 700 145" role="img" aria-label="Biểu đồ mực nước từ 0 đến 100 phần trăm"></svg><div class="chart-legend"><span>● Mực nước</span><span id="chart-thresholds"></span></div></section>
 <section class="card" id="controls"><div class="section-title"><h3>${icon("sliders-horizontal")}Điều khiển mô phỏng</h3><span id="clock">00:00</span></div><label class="scenario-select">Kịch bản <select id="scenario"><option value="hysteresis">Hysteresis</option><option value="drain">Auto Drain cơ bản</option><option value="storm">Auto Drain — Mưa cực lớn và bơm cạn</option><option value="free">Chạy tự do</option></select></label><button id="start" class="primary"></button><div class="v2-controls"><label><input id="auto-camera" type="checkbox" checked> Auto Camera</label><button id="resume-camera">Tiếp tục Auto Camera</button><label><input id="xray" type="checkbox"> X-ray Pipe</label><select id="demo-kind" aria-label="Kiểu DEMO"><option value="full">Full Auto Demo</option><option value="guided">Guided Demo</option></select><button id="next-step" disabled>Bước tiếp</button><span id="checkpoint" aria-live="polite"></span></div><div class="run-controls"><button id="pause">Tạm dừng</button><button id="reset">Reset</button><select id="speed" aria-label="Tốc độ mô phỏng"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div><p id="stage">Sẵn sàng · Bắt đầu một chu trình tự động</p><div class="mode-choices" role="group" aria-label="Chế độ điều khiển">
 <button id="auto" aria-pressed="true">${icon("activity")}Hysteresis</button><button id="auto-drain" aria-pressed="false">${icon("rotate-ccw")}Auto Drain</button><button id="manual" aria-pressed="false">${icon("hand")}Thủ công</button></div>
 <div class="rain-controls"><label for="intensity">Cường độ mưa <output id="rain-percent" for="intensity">0%</output></label><input id="intensity" type="range" min="0" max="100" step="1" value="0">
 <div class="rain-presets" role="group" aria-label="Mức mưa"><button data-rain="0">${icon("cloud-off")}<span>Tạnh</span><small>0%</small></button><button data-rain="25">${icon("cloud-drizzle")}<span>Nhẹ</span><small>25%</small></button><button data-rain="50">${icon("cloud-rain")}<span>Vừa</span><small>50%</small></button><button data-rain="75">${icon("cloud-rain")}<span>Lớn</span><small>75%</small></button><button data-rain="100">${icon("cloud-lightning")}<span>Cực lớn</span><small>100%</small></button></div>
 <p id="flow-trend"></p></div>
 <details class="flow-details"><summary>Lưu lượng nước</summary><dl class="flow-metrics"><div><dt>Nước vào</dt><dd id="flow-in">0</dd></div><div><dt>Bơm ra</dt><dd id="flow-out">0</dd></div><div><dt>Chênh lệch</dt><dd id="flow-net">0</dd></div><div id="overflow-metric" hidden><dt>Tràn dư</dt><dd id="flow-overflow">0</dd></div></dl><small>Điểm % mực nước/giây mô phỏng. Tràn tích lũy <output id="flow-overflow-total">0,0</output> điểm %.</small></details>
-<details><summary>Điều chỉnh thử nghiệm</summary><div class="two"><button id="rain-on">Bật lại mưa</button></div><label>Mức nước ban đầu <input id="initial" type="range" min="0" max="100" value="10"></label><div class="two"><button id="pump-on">Bật bơm</button><button id="pump-off">Tắt bơm</button></div></details></section>
+<details><summary>Điều chỉnh thử nghiệm</summary><div class="two"><button id="rain-on">Bật lại mưa</button></div><label>Mức nước ban đầu <input id="initial" type="range" min="0" max="100" step="0.1" value="10"></label><div class="two"><button id="pump-on">Bật bơm</button><button id="pump-off">Tắt bơm</button></div></details></section>
 <section class="card" id="events-card" hidden><div class="section-title"><h3 id="event-title">Nhật ký sự kiện</h3><button id="expand-events" title="Mở rộng sự kiện">Xem thêm</button></div><table id="event-table" aria-labelledby="event-title"><thead><tr><th scope="col">Thời gian</th><th scope="col">Sự kiện</th><th scope="col">Nguồn</th><th scope="col">Giá trị</th><th scope="col">Trạng thái</th></tr></thead><tbody id="events"></tbody></table></section>
 <section class="card" id="settings-card" hidden><div class="section-title"><h3>${icon("settings")}Kết nối LIVE</h3></div><label for="endpoint">MQTT WebSocket</label><input id="endpoint" aria-label="MQTT WebSocket endpoint"><div class="two"><button id="connect" class="primary">Kết nối</button><button id="disconnect">Ngắt kết nối</button></div><p id="connection-error" role="status"></p>
 <details><summary>Chẩn đoán kết nối và 3D</summary><div id="live-fields"></div><p id="live-diagnostics"></p><label><input id="show-diagnostics" type="checkbox"> Hiện số liệu render</label></details></section></aside></main>`;
@@ -118,7 +116,10 @@ fullscreen.onclick = async () => {
     else await $(".viewport").requestFullscreen();
   } catch { fullscreen.title = "Không thể mở toàn màn hình"; }
 };
-cameraBar.querySelector(".camera-field").after($("#auto-camera").closest("label"), $("#xray").closest("label"));
+const deviceLabels = document.createElement("label");
+deviceLabels.innerHTML = '<input id="device-labels" type="checkbox" checked> Hiển thị nhãn thiết bị';
+const deviceLabelsToggle = deviceLabels.querySelector("input");
+cameraBar.querySelector(".camera-field").after($("#auto-camera").closest("label"), $("#xray").closest("label"), deviceLabels);
 cameraBar.append(advancedCamera, fullscreen);
 $(".scene-bottom").remove();
 $("#show-diagnostics").onchange = event => $("#scene").classList.toggle("show-diagnostics", event.target.checked);
@@ -246,11 +247,7 @@ function state() {
       pumpState: sim.pumpState,
       simulationTime: sim.simulationTime,
     };
-  return live.snapshot(performance.now() / 1000);
-}
-function espText(s) {
-  const mode = source === "DEMO" ? sim.controlMode : s.controlMode ?? "Mode: —";
-  return `${mode} · Pump ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"} · MQTT ${live.status}`;
+  return sceneInstrumentState(live.snapshot(performance.now() / 1000));
 }
 function liveDecision(s) {
   if (s.waterLevel == null) return "LIVE · Chưa có collect mới, không suy đoán quyết định.";
@@ -261,60 +258,42 @@ function liveDecision(s) {
   const rule = s.thresholds ? hysteresisRule(s.waterLevel, s.thresholds) : "chưa xác nhận ngưỡng Hysteresis";
   return `LIVE · AUTO: ${rule} · Water ${level} · Pump ${s.pumpState ? "ON" : "OFF"}`;
 }
+function detailInfo(input) {
+  const s = sceneInstrumentState(input);
+  const level = s.waterLevel == null ? "Chưa có dữ liệu" : s.waterLevel.toFixed(1) + "%";
+  const rain = s.rainEnabled == null ? "Chưa có dữ liệu" : !s.rainEnabled ? "Khô"
+    : s.source === "DEMO" ? "Phát hiện mưa · " + s.rainPercent + "%" : "Phát hiện mưa";
+  const pump = s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF";
+  const esp = (s.source === "DEMO" ? "Mô phỏng" : s.systemStatus ?? "Chờ kết nối") +
+    " · " + (s.controlMode ?? "—") + " · Relay " + pump;
+  return {
+    rain: ["Cảm biến mưa", explain ? "GPIO27 · Digital · " + rain : rain,
+      "Gửi tín hiệu phát hiện mưa về ESP32.", "rain-sensor"],
+    water: ["Cảm biến mực nước", explain ? sensorText(s) : level,
+      "Đầu dò minh họa cho tín hiệu từ biến trở trong Wokwi.", "sensor"],
+    esp: ["Tủ điều khiển IoT", explain ? esp + " · GPIO25 chọn AUTO/MANUAL" : esp,
+      explain ? "ESP32 đọc hai cảm biến. GPIO26 điều khiển bơm qua relay minh họa."
+        : "ESP32 đọc cảm biến và điều khiển máy bơm.", "esp"],
+    pump: ["Máy bơm", explain ? "GPIO26 · Bơm " + pump : "Bơm " + pump,
+      "Hút nước trong hố thu và đẩy qua ống xả.", "pump"],
+    led: ["Đèn máy bơm", "GPIO26 · Bơm " + pump, "Đèn phản ánh đầu ra máy bơm.", "esp"],
+    drain: ["Ống thoát nước", "Bơm → ống đứng → miệng xả ngoài", "Dòng xả minh họa theo trạng thái bơm.", "drain"],
+  };
+}
 function renderDetail() {
   if (!selected) return;
-  const s = state();
-  let descriptions = {
-    rain: [
-      "CẢM BIẾN MƯA",
-      `GPIO27 · INPUT_PULLUP · ${s.rainEnabled == null ? "Chưa có dữ liệu" : s.rainEnabled ? "RAIN / LOW" : "DRY / HIGH"}`,
-      "Mưa cung cấp thông tin đầu vào; không trực tiếp bật bơm.",
-    ],
-    water: [
-      "CẢM BIẾN MỰC NƯỚC",
-      sensorText(s),
-      "Phần trăm DEMO là thang đo mô phỏng. Ngưỡng cảnh báo ngập độc lập với điều khiển bơm.",
-    ],
-    esp: [
-      "ESP32",
-      espText(s),
-      "GPIO25 chọn chế độ vật lý. Hysteresis giữ trạng thái giữa hai ngưỡng bơm.",
-    ],
-    pump: [
-      "MÁY BƠM",
-      `Output: ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"}`,
-      "DEMO: công suất 4 điểm % mực nước/giây mô phỏng. LIVE: trạng thái output; không có phép đo lưu lượng.",
-    ],
-    led: [
-      "LED / PUMP INDICATOR",
-      "GPIO26 · đồng bộ output bơm",
-      "Không phải một đèn cảnh báo ngập độc lập.",
-    ],
-    drain: [
-      "ỐNG THOÁT NƯỚC",
-      "Bơm → ống đứng → miệng xả ngoài",
-      "Dòng cưỡng bức dừng khi bơm tắt.",
-    ],
-  };
-  let d = descriptions[selected];
+  const [title, value, description, camera] = detailInfo(state())[selected];
   $("#detail").hidden = false;
   $("#detail").innerHTML =
-    `<button id="close-detail">×</button><span class="eyebrow">${source === "DEMO" ? "SIMULATED DEVICE" : "LIVE DEVICE"}</span><h3>${d[0]}</h3><p>${d[1]}</p><small>${d[2]}</small><button id="focus-device">Đến thiết bị</button>`;
+    `<button id="close-detail">×</button><span class="eyebrow">${source}</span><h3>${title}</h3><p>${value}</p><small>${description}</small><button id="focus-device">Đến thiết bị</button>`;
   $("#close-detail").onclick = () => {
     selected = null;
     $("#detail").hidden = true;
   };
-  $("#focus-device").onclick = () =>
-    scene?.focus(
-      {
-        rain: "overview",
-        esp: "sensor",
-        water: "sensor",
-        pump: "pump",
-        led: "sensor",
-        drain: "drain",
-      }[selected],
-    );
+  $("#focus-device").onclick = () => {
+    director.userControl();
+    scene?.focus(camera);
+  };
 }
 function switchSource(next) {
   if (source === next) return;
@@ -464,6 +443,7 @@ $("#explain").onclick = () => {
   explain = !explain;
   $("#explanation").hidden = !explain;
   $("#explain").classList.toggle("active", explain);
+  renderDetail();
 };
 function connectLive() {
   if (source !== "LIVE") {
@@ -526,9 +506,8 @@ function navigate(id) {
     window.scrollTo(0, 0);
     return;
   }
-  if (id === "3d") scene?.focus("basement");
   if (id === "overview") scene?.focus("overview");
-  const target = { overview: ".dashboard", "3d": ".viewport", chart: "#chart-card", data: "#events-card", settings: "#settings-card" }[id];
+  const target = { overview: ".dashboard", data: "#events-card", settings: "#settings-card" }[id];
   $(target)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
 }
 for (const button of navButtons) button.onclick = () => navigate(button.dataset.nav);
@@ -565,10 +544,10 @@ function renderLive(s) {
   const st = status.value, t = collect.value;
   liveRows.auth.dataset.freshness = status.freshness;
   liveRows.auth.textContent = `Authentication: ${st ? st.auth : "—"}${st?.fw ? ` · fw ${st.fw}` : ""}`;
-  liveRows.collect.dataset.freshness = collect.freshness;
-  liveRows.collect.textContent = t
+  liveRows.collect.dataset.freshness = s.systemStatus === "ONLINE" ? collect.freshness : "unavailable";
+  liveRows.collect.textContent = t && s.systemStatus === "ONLINE"
     ? `Collect: ${t.water.toFixed(2)}% · ${t.rain ? "RAIN" : "DRY"} · Pump ${t.pump ? "ON" : "OFF"} · ${t.mode} · RSSI ${t.rssi} dBm · seq ${t.seq} · ${ago(collect)}`
-    : `Collect: — · ${collect.freshness} · lần cuối ${ago(collect)}`;
+    : `Collect: — · ${s.systemStatus === "ONLINE" ? collect.freshness : "chờ thiết bị ONLINE"} · lần cuối ${ago(collect)}`;
   liveRows.keepalive.dataset.freshness = status.freshness;
   liveRows.keepalive.textContent = st
     ? `Keep_alive: ${st.online ? "ONLINE" : "OFFLINE"} · keepalive cuối ${st.lastSeen ? new Date(st.lastSeen).toLocaleTimeString() : "chưa có"}`
@@ -610,7 +589,7 @@ function render() {
   const rain = sim.rainPercent;
   $("#rain").textContent = source === "DEMO"
     ? rain === 0 ? "Tạnh" : rain <= 25 ? "Nhẹ" : rain <= 50 ? "Vừa" : rain < 100 ? "Lớn" : "Cực lớn"
-    : s.rainEnabled == null ? unknown : s.rainEnabled ? "Có mưa" : "Không mưa";
+    : s.rainEnabled == null ? "Chờ dữ liệu" : s.rainEnabled ? "Có mưa" : "Không mưa";
   $("#water-condition").textContent = waterCondition;
   $("#pump").textContent = s.pumpState == null ? unknown : s.pumpState ? "Đang chạy" : "Đã tắt";
   $("#pump").dataset.running = String(s.pumpState === true);
@@ -626,7 +605,7 @@ function render() {
   const offline = source === "LIVE" && (s.systemStatus === "OFFLINE" || live.status !== "Connected");
   badge.textContent = !healthy ? offline ? "LIVE · Offline" : live.telemetry(APP.telemetry).freshness === "stale" ? "LIVE · Dữ liệu cũ" : "LIVE · Chờ dữ liệu mới"
     : (source === "DEMO" ? "DEMO · " : "LIVE · ") + (p > 40 ? waterCondition : "Bình thường");
-  badge.dataset.tone = !healthy ? "neutral" : p >= 70 ? "danger" : p > 40 ? "warning" : "success";
+  badge.dataset.tone = !healthy ? "neutral" : { flood: "danger", warning: "warning", safe: "success", unknown: "neutral" }[floodDisplayBand(p)];
   const liveMode = source === "LIVE";
   if (liveMode) { renderLive(s); cloud?.renderLive(s); }
   const modeChoices = $(liveMode ? "#live-hysteresis" : "#auto").parentElement;
@@ -725,16 +704,7 @@ function render() {
     : "";
   $("#next-step").disabled = !director.waiting;
   $("#resume-camera").disabled = !director.manual || !director.enabled;
-  if (selected && $("#detail p")) {
-    const detailState = {
-      water: sensorText(s),
-      rain: `GPIO27 · INPUT_PULLUP · ${s.rainEnabled == null ? "Chưa có dữ liệu" : s.rainEnabled ? "RAIN / LOW" : "DRY / HIGH"}`,
-      esp: espText(s),
-      pump: `Output: ${s.pumpState == null ? "—" : s.pumpState ? "ON" : "OFF"}`,
-    };
-    if (detailState[selected])
-      $("#detail p").textContent = detailState[selected];
-  }
+  if (selected && $("#detail p")) $("#detail p").textContent = detailInfo(s)[selected][1];
   chart(s);
 }
 let prev = performance.now(),
@@ -758,6 +728,7 @@ function frame(now) {
         : 0
       : dt,
     explain,
+    deviceLabelsToggle.checked,
   );
   if (now - ui > 180) {
     render();

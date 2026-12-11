@@ -1,37 +1,52 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
-export function placeSceneLabels(water, pump, width, height, gap = 8) {
-  const fit = (label, x = label.x, y = label.y) => ({
-    x: clamp(x, gap + label.width / 2, width - gap - label.width / 2),
-    y: clamp(y, gap + label.height / 2, height - gap - label.height / 2),
+// Input order is priority. Labels that cannot fit yield to the labels already placed.
+export function layoutSceneLabels(labels, width, height, { gap = 8, reserved = [] } = {}) {
+  const occupied = reserved.slice();
+  return labels.map(label => {
+    if (!label || label.width + 2 * gap > width || label.height + 2 * gap > height) return null;
+    const w = label.width / 2;
+    const h = label.height / 2;
+    const left = gap + w, right = width - gap - w;
+    const top = gap + h, bottom = height - gap - h;
+    const x = clamp(label.x, left, right), y = clamp(label.y, top, bottom);
+    const xs = new Set([x, left, right]);
+    const ys = new Set([y, top, bottom]);
+    const bounds = occupied.map(rect => ({
+      minX: rect.x - (rect.width / 2 + w + gap),
+      maxX: rect.x + (rect.width / 2 + w + gap),
+      minY: rect.y - (rect.height / 2 + h + gap),
+      maxY: rect.y + (rect.height / 2 + h + gap),
+    }));
+    for (const { minX, maxX, minY, maxY } of bounds) {
+      if (minX >= left) xs.add(minX);
+      if (maxX <= right) xs.add(maxX);
+      if (minY >= top) ys.add(minY);
+      if (maxY <= bottom) ys.add(maxY);
+    }
+    let best = null, bestDistance = Infinity;
+    for (const a of xs) {
+      if (a < left || a > right) continue;
+      for (const b of ys) {
+        if (b < top || b > bottom) continue;
+        const distance = (a - x) ** 2 + (b - y) ** 2;
+        if (distance >= bestDistance || bounds.some(rect =>
+          a > rect.minX && a < rect.maxX && b > rect.minY && b < rect.maxY)) continue;
+        best = { x: a, y: b };
+        bestDistance = distance;
+      }
+    }
+    if (best) occupied.push({ ...best, width: label.width, height: label.height });
+    return best;
   });
-  const waterPosition = water && fit(water);
-  const pumpPosition = pump && fit(pump);
-  if (!waterPosition || !pumpPosition) return { water: waterPosition, pump: pumpPosition };
+}
 
-  const horizontal = (water.width + pump.width) / 2 + gap;
-  const vertical = (water.height + pump.height) / 2 + gap;
-  const clear = ({ x, y }) => Math.abs(x - waterPosition.x) >= horizontal - 1e-6 ||
-    Math.abs(y - waterPosition.y) >= vertical - 1e-6;
-  if (clear(pumpPosition)) return { water: waterPosition, pump: pumpPosition };
-
-  const candidates = [
-    fit(pump, pumpPosition.x, waterPosition.y - vertical),
-    fit(pump, pumpPosition.x, waterPosition.y + vertical),
-    fit(pump, waterPosition.x - horizontal, pumpPosition.y),
-    fit(pump, waterPosition.x + horizontal, pumpPosition.y),
-  ].filter(clear);
-  const distance = ({ x, y }) => (x - pumpPosition.x) ** 2 + (y - pumpPosition.y) ** 2;
-  if (candidates.length) {
-    return { water: waterPosition, pump: candidates.reduce((best, next) =>
-      distance(best) <= distance(next) ? best : next) };
-  }
-
-  // If the anchor sits in the middle of a narrow viewport, move the pair together.
-  const top = clamp(waterPosition.y - water.height / 2, gap,
-    height - water.height - pump.height - 2 * gap);
-  return {
-    water: { x: waterPosition.x, y: top + water.height / 2 },
-    pump: { x: pumpPosition.x, y: top + water.height + gap + pump.height / 2 },
-  };
+export function applySceneLabelPositions(labels, positions) {
+  labels.forEach(({ el }, index) => {
+    const position = positions[index];
+    el.style.visibility = position ? "" : "hidden";
+    if (!position) return;
+    el.style.left = Math.round(position.x) + "px";
+    el.style.top = Math.round(position.y) + "px";
+  });
 }
