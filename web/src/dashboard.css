@@ -275,3 +275,10 @@ html[data-web-role="viewer"] [data-live-thresholds="true"] { display: none !impo
 .cloud-simulation output {
   font-weight: 700;
 }
+
+.physical { display:grid; grid-template-columns:repeat(3,1fr); margin:9px 0 5px; border-block:1px solid #dfe8f2; padding:8px 0; }
+.physical div { display:grid; gap:3px; text-align:center; }
+.physical div+div { border-left:1px solid #dfe8f2; }
+.physical span,#measurement-info { color:var(--muted); font-size:12px; }
+.physical b { font-size:16px; font-variant-numeric:tabular-nums; color:var(--navy); }
+#measurement-info { line-height:1.45; }

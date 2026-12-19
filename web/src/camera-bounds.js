@@ -19,8 +19,8 @@ export const CAMERA_PRESETS = {
   recovery: { position: [-8, 4, 16], target: [0, 1, 0] },
   basement: { position: [-10, 5.5, 17], target: [0, 1.4, 0] },
   esp: { position: [3.47, 2.98, 1.65], target: [4.98, 3.18, 1.66] },
-  sensor: { position: [4.68, 3.03, 3.11], target: [4.10, 2.10, 2.50], fov: 84 },
-  sump: { position: [4.56, 2.62, 3.72], target: [3.97, -.03, 2.79], fov: 51 },
+  sensor: { position: [3.7, 1.55, 3.94], target: [4.02, .24, 2.74], fov: 58 },
+  sump: { position: [4.56, 2.15, 4.58], target: [3.97, .16, 2.79], fov: 51 },
   pump: { position: [1.8, 1.4, 5.4], target: [4, .3, 2.8] },
   drain: { position: [1, 6, 12], target: [5, 3, 2.8] },
 };

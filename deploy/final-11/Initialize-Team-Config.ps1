@@ -92,11 +92,13 @@ try {
     if ($LASTEXITCODE) { throw 'Cloud firmware build failed. Diagnose toolchain problems from a QA build with synthetic credentials.' }
 
     $ready = New-Item -ItemType Directory -Path (Join-Path $stage 'wokwi-cloud')
-    Copy-Item -LiteralPath (Join-Path $root 'diagram.json') -Destination $ready.FullName
+    foreach ($part in 'diagram.json', 'sump.chip.json', 'sump.chip.wasm') {
+        Copy-Item -LiteralPath (Join-Path $root $part) -Destination $ready.FullName
+    }
     foreach ($artifact in 'firmware.bin', 'firmware.elf') {
         Copy-Item -LiteralPath (Join-Path $build.FullName ".pio/build/esp32dev_cloud/$artifact") -Destination $ready.FullName
     }
-    @('[wokwi]', 'version = 1', "firmware = 'firmware.bin'", "elf = 'firmware.elf'", 'rfc2217ServerPort = 4001') |
+    @('[wokwi]', 'version = 1', "firmware = 'firmware.bin'", "elf = 'firmware.elf'", 'rfc2217ServerPort = 4001', '', '[[chip]]', "name = 'sump'", "binary = 'sump.chip.wasm'") |
         Set-Content -LiteralPath (Join-Path $ready.FullName 'wokwi.toml')
     & $controllerPython -m unittest discover -s (Join-Path $root 'tools/simulation-controller/tests')
     if ($LASTEXITCODE) { throw 'Python controller tests failed.' }

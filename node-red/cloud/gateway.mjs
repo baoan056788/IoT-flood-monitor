@@ -105,7 +105,7 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
       if (!isFresh(telemetry)) history.length = 0;
       telemetry = { value, arrival };
       if (validThresholds(value.thresholds)) confirmedThresholds = value.thresholds;
-      history.push({ at: value.receivedAt, water: value.water });
+      if (value.water != null) history.push({ at: value.receivedAt, water: value.water });
       if (history.length > 120) history.shift();
     } else if (value.reqId && results.has(value.reqId)) {
       results.get(value.reqId).result = value;

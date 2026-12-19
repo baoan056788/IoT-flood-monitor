@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-from wokwi_input import TargetUnavailable
+from wokwi_input import TargetUnavailable, UI_ERRORS
 
 UI_PROBE_GRACE_SECONDS = 3
 
@@ -71,25 +71,20 @@ class CloudControl:
                 pass
             self.stop.wait(0.85)
 
-    def drive(self, ctrl, sample, now, may_write, matches_adc):
+    def drive(self, ctrl, sample, now, may_write, matches_gap):
         if not self.available:
             return False
         if now >= self.next_probe:
             self.next_probe = now + 1
             if sample:
-                try:
-                    position = ctrl.knob.get()
-                    if matches_adc(sample.adc, position) or (
-                            ctrl.pending is not None and ctrl.pending[0] == position):
-                        self.last_ready_probe = now
-                except (TargetUnavailable, OSError):
-                    pass
+                if sample.height is not None or sample.status == "OUT_OF_RANGE":
+                    self.last_ready_probe = now
                 try:
                     _, pair = ctrl.knob.switches()
                     if all(p.CurrentToggleState in (0, 1) for p in pair):
                         self.last_switch_probe = now
-                except (TargetUnavailable, OSError):
-                    pass
+                except (TargetUnavailable, *UI_ERRORS):
+                    ctrl.knob.uia = None
             else:
                 self.last_ready_probe = self.last_switch_probe = float("-inf")
             # UIA can briefly lose its elements during redraw. Only the heartbeat
@@ -119,20 +114,18 @@ class CloudControl:
         if not sample or not may_write():
             return True
         if ctrl.pending:
-            ctrl.update(sample, now, may_write)  # Await the in-flight ADC before taking over.
+            ctrl.update(sample, now, may_write, settle_only=True)  # Await the in-flight UART measurement before taking over.
             return True
         name, value = cmd.get("cmd"), cmd.get("value")
         guard = lambda: (may_write() and time.monotonic() < deadline
                          and time.monotonic() - self.last_contact < 4.5)
         try:
-            if (name == "SET_WATER_LEVEL" and type(value) in (int, float)
-                    and math.isfinite(value) and 0 <= value <= 100):
-                actual = ctrl.knob.get()
-                if not matches_adc(sample.adc, actual):
-                    raise TargetUnavailable("Wokwi potentiometer disagrees with Serial.")
-                target = round(value * 1023 / 100)
-                matches = lambda current: matches_adc(current.adc, target)
-                action = lambda: ctrl.knob.set(target, actual, guard)
+            if (name in ("SET_HEIGHT_CM", "SET_WATER_LEVEL") and type(value) in (int, float)
+                    and math.isfinite(value) and 0 <= value <= (125 if name == "SET_HEIGHT_CM" else 100)):
+                cm = value if name == "SET_HEIGHT_CM" else value*.6
+                target = round(1500-10*cm)
+                matches = lambda current: current.sequence != sample.sequence and matches_gap(current, target)
+                action = lambda: ctrl.set_height(cm, guard)
             elif name == "SET_RAIN" and type(value) is bool:
                 matches = lambda current: current.rain == value
                 action = lambda: ctrl.knob.toggle(0, sample.rain, guard)
@@ -141,7 +134,7 @@ class CloudControl:
                 action = lambda: ctrl.knob.toggle(1, sample.mode == "MANUAL", guard)
             else:
                 raise TargetUnavailable("Unsupported simulation command.")
-        except (TargetUnavailable, OSError):
+        except (TargetUnavailable, *UI_ERRORS):
             return True
         if not guard():
             return True
@@ -150,7 +143,7 @@ class CloudControl:
             sent = before if matches(sample) else action()
         except TargetUnavailable:
             return True
-        except OSError:
+        except UI_ERRORS:
             # UIA may have dispatched the change before reporting an error.
             sent = before
         self.awaiting = None
@@ -160,7 +153,7 @@ class CloudControl:
 
     def finish(self, ctrl, cmd, sample=None):
         self.result = {"reqId": cmd["reqId"], "status": "APPLIED" if sample else "UNCONFIRMED",
-                       "observed": {"adc": sample.adc, "rain": sample.rain, "mode": sample.mode} if sample else None}
+                       "observed": {"distanceCm": sample.distance, "rain": sample.rain, "mode": sample.mode} if sample else None}
         self.pending = None
         self.awaiting = None
         ctrl.wait("Wokwi command confirmed by Serial" if sample else "Wokwi command not confirmed")

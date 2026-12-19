@@ -179,7 +179,8 @@ export function createScene(host, onSelect) {
     previousPump = false,
     highlightUntil = 0,previousVisualTime=0;
   const pump = new T.Group();
-  pump.position.set(4, -0.48, 2.8);
+  pump.position.set(4, -0.54, 2.8);
+  pump.scale.setScalar(.22);
   scene.add(pump);
   cyl(0.65, 0.15, 0, 0, 0, dark, pump);
   cyl(0.38, 0.65, 0, 0.4, 0, blue, pump);
@@ -233,11 +234,11 @@ export function createScene(host, onSelect) {
       [4, -0.4, 2.8],
       [4, -0.51, 2.8],
     ],
-    0.16,
+    0.05,
     dark,
   );
   const pipeShell = steel.clone();
-  pipe([[4,.76,2.8],[4,1,2.8]],.13,steel);
+  pipe([[4,-.27,2.8],[4,1,2.8]],.044,steel);
   const flowPath = pipe(
     [
       [4, 1, 2.8],
@@ -248,7 +249,7 @@ export function createScene(host, onSelect) {
       [6.1, 4.6, 2.8],
       [6.5, 4.35, 2.8],
     ],
-    0.13,
+    0.044,
     pipeShell,
   );
   pipe(
@@ -261,7 +262,7 @@ export function createScene(host, onSelect) {
       [6.1, 4.6, 2.8],
       [6.5, 4.35, 2.8],
     ],
-    0.09,
+    0.034,
     blue,
   );
   const pipeCore = scene.children.at(-1);
@@ -325,7 +326,7 @@ export function createScene(host, onSelect) {
   device("rain", "Cảm biến mưa", equipment.anchor.rain, equipment.rainBoard);
   device("esp", "Tủ điều khiển IoT", equipment.anchor.esp, equipment.cabinetBack);
   device("water", "Cảm biến mực nước", equipment.anchor.water, equipment.probe);
-  device("pump", "Máy bơm", [4, 0.7, 2.8], pump.children[1]);
+  device("pump", "Máy bơm", [4, -.27, 2.8], pump.children[1]);
   device("drain", "Ống thoát nước", [6.2, 4.9, 2.8], jet);
   device("led", "Đèn bơm", equipment.pumpLamp.getWorldPosition(new T.Vector3()).toArray(), equipment.pumpLamp);
   const waterMat = new T.MeshPhysicalMaterial({
@@ -460,16 +461,18 @@ export function createScene(host, onSelect) {
   });
   for (const {el} of readouts) measure.observe(el);
   const labelsById = {
-    water: ["Cảm biến mực nước", "GPIO34 · Analog"],
+    water: ["Cảm biến mực nước", "SEN0627 · UART2"],
     rain: ["Cảm biến mưa", "GPIO27 · Digital"],
     esp: ["Tủ điều khiển IoT", "ESP32 · GPIO25"],
     drain: ["Ống thoát nước", "Ống thoát nước"],
     led: ["Đèn bơm", "Đèn bơm · GPIO26"],
   };
   function update(input, dt, explain, labelsVisible = true) {
-    const s = sceneInstrumentState(input);
+    const validated = sceneInstrumentState(input);
+    const s = input.source === "LIVE" && input.schemaVersion !== 2
+      ? {...validated, waterLevel:null, flowIllustrative:false} : validated;
     const t = s.simulationTime || 0, level = s.waterLevel ?? 0;
-    const height = waterSurfaceHeight(level);
+    const height = waterSurfaceHeight(level,s.waterHeightCm ?? undefined);
     const h = Math.max(0.001, height - WATER.floor);
     const flowing = flowVisible(s);
     instrumentation.update(s, height);
@@ -529,7 +532,8 @@ export function createScene(host, onSelect) {
     pipeShell.depthWrite = !xray;
     previousCamera.copy(camera.position);
     if (transition) {
-      const blend = reducedMotion.matches ? 1 : .08;
+      // Preserve the 60 Hz easing duration on slower renderers.
+      const blend = reducedMotion.matches ? 1 : 1 - Math.pow(.92, Math.max(0, performance.now()-lastFrame)*.06);
       camera.position.lerp(transition.position, blend);
       controls.target.lerp(transition.target, blend);
       camera.fov += (transition.fov - camera.fov) * blend;
@@ -559,7 +563,7 @@ export function createScene(host, onSelect) {
         : projection.copy(p).project(camera);
       if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) return null;
       if (id !== "readout") {
-        const pumpText = s.pumpState == null ? "Máy bơm · —" : s.pumpState ? "Máy bơm · Đang chạy" : "Máy bơm · Đã tắt";
+        const pumpText = s.pumpState == null ? "Máy bơm · —" : s.pumpState ? "Relay bơm · Bật" : "Máy bơm · Đã tắt";
         const text = id === "pump" ? pumpText : labelsById[id][explain ? 1 : 0];
         if (text !== el.textContent) { el.textContent = text; sizes.delete(el); }
         if (id === "pump") el.dataset.running = String(s.pumpState === true);
@@ -649,6 +653,8 @@ export function createScene(host, onSelect) {
       assets.quality(v);
       ao.enabled = v === "high";
       renderer.setPixelRatio(v === "low" ? 1 : Math.min(devicePixelRatio, 1.7));
+      composer.setPixelRatio(renderer.getPixelRatio());
+      ao.setSize(Math.round(host.clientWidth*.65), Math.round(host.clientHeight*.65));
       renderer.shadowMap.enabled = v !== "low";
     },
     dispose() {

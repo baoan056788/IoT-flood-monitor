@@ -95,3 +95,14 @@ test('shared DEMO applies only allowlisted commands and derives pump state from 
     demo.close();
   }
 });
+
+test('v2 only accepts the distance read back by ESP32 for SET_HEIGHT_CM',()=>{
+  for (const [observed,expected] of [[{distanceCm:60},'APPLIED'],[{distanceCm:90},'UNCONFIRMED'],[{mode:90},'UNCONFIRMED']]) {
+    const q=liveEnvironment({now:()=>1000,online:()=>true});
+    q.poll({...heartbeat,switches:false});
+    assert.equal(q.submit({...request,cmd:'SET_HEIGHT_CM',value:90})[0],202);
+    q.poll({...heartbeat,switches:false});
+    q.poll({...heartbeat,result:{reqId:request.reqId,status:'APPLIED',observed}});
+    assert.equal(q.result(request.reqId)[1].status,expected);
+  }
+});

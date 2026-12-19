@@ -217,7 +217,7 @@ test("threshold update requires matching reqId, cmdId and applied pair; reconnec
   const h = harness();
   const client = h.connect();
   const initial = { pumpOnThreshold: 70, pumpOffThreshold: 40 };
-  const next = { pumpOnThreshold: 50, pumpOffThreshold: 20 };
+  const next = { pumpOnThreshold: 50, pumpOffThreshold: 25 };
   const reading = thresholds => ({ mode: "AUTO", autoStrategy: "HYSTERESIS", thresholds });
   const send = payload => h.send(client, APP.controlResult, JSON.stringify(payload));
   h.ready(client, reading(initial));

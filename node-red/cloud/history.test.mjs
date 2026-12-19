@@ -90,3 +90,53 @@ test('history accepts both roles, rejects anonymous and invalid filters', async 
     assert.equal((await fetch(url + '?source=BAD', { headers: { 'X-Iot-User': 'viewer' } })).status, 400);
   } finally { await gateway.close(); rmSync(dir, { recursive: true }); }
 });
+
+test('v2 keeps v1 intact, counts actual floor transitions and excludes fault intervals',async()=>{
+  const {measurement}=await import('../../web/src/water-model.js');
+  const db=history.historyStore(':memory:');
+  try {
+    db.collect(device,500,'old',sample(0,98,false,false));
+    for (const [i,h] of [42,60,61,90,60,24,null,12].entries()){
+      const metrics=h===null?{schemaVersion:2,sensorValid:false,sensorStatus:'STALE'}:{...measurement(h),sensorValid:true};
+      db.collect(device,1000+i*1000,'new',{...sample(i,undefined,i<4,false),...metrics});
+    }
+    const q={device,from:0,to:9500,limit:20};
+    const rows=db.page('telemetry',q).items;
+    assert.equal(rows.length,9);
+    assert.equal(rows.at(-1).schemaVersion,1);
+    assert.equal(rows.at(-1).water,98);
+    assert.equal(rows.at(-1).waterHeightCm,undefined);
+    assert.equal(rows[1].water,null);
+    const stats=db.statistics(q);
+    assert.equal(stats.validMs,6000);
+    assert.equal(stats.floodMs,2000);
+    assert.equal(stats.maxHeightCm,90);
+    assert.equal(stats.floodCount,1);
+    assert.equal(stats.recoveryCount,1);
+    assert.equal(stats.legacySamples,1);
+    assert.equal(stats.pumpMs,4000);
+  } finally {db.close();}
+});
+
+test('v2 contact and danger survive an invalid sample without dropping SQLite rows',async()=>{
+  const {measurement}=await import('../../web/src/water-model.js');
+  const db=history.historyStore(':memory:');
+  try {
+    for(const [i,cm] of [60,61,90,null,null,90,60].entries()){
+      const m=cm===null ? {schemaVersion:2,sensorValid:false,sensorStatus:'NO_SIGNAL'} :
+        {...measurement(cm),sensorValid:true,sensorStatus:'OK'};
+      db.collect(device,1000+i*1000,'session',{...sample(i,undefined,false,false),...m,
+        floorWet:i>=1&&i<=5,dangerLatched:i>=2&&i<=5});
+    }
+    const q={device,from:0,to:8000,limit:20};
+    const rows=db.page('telemetry',q).items;
+    assert.equal(rows.length,7);
+    assert.equal(rows[2].water,null);
+    assert.equal(rows[2].dangerLatched,true);
+    assert.equal(rows[2].floorWet,true);
+    const events=db.page('events',q).items;
+    for(const name of ['DANGER_LATCH','DANGER','CONTACT_WET','FLOOR_ON','FLOOR_OFF'])
+      assert.equal(events.filter(e=>e.code===name).length,1,name);
+    assert.equal(db.statistics(q).floodMs,3000);
+  } finally { db.close(); }
+});

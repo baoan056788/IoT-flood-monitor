@@ -46,23 +46,27 @@ test("physical scale and moving marker use the shared surface height at all requ
     const scene = new T.Scene();
     const instruments = createWaterInstrumentation(scene, { append() {} });
     const find = name => scene.getObjectByName(name);
-    for (let p = 0; p <= 100; p += 10) {
-      const tick = find("Gauge " + p + "%");
-      assert.ok(tick.visible);
-      assert.equal(tick.position.y, waterSurfaceHeight(p));
+    for (const cm of [0,12,24,42,60,90,120]) {
+      for (const prefix of ["Gauge ","Scale number "]) {
+        const tick = find(prefix+cm+" cm");
+        assert.ok(tick.visible);
+        assert.equal(tick.position.y,waterSurfaceHeight(0,cm));
+      }
     }
-    for (const p of [0, 10, 40, 70, 100])
-      assert.equal(find("Scale number " + p + "%").position.y, waterSurfaceHeight(p));
     for (const p of [0, 5, 10, 20, 40, 46.2, 50, 70, 90, 100]) {
       const height = waterSurfaceHeight(p);
       instruments.update({ ...demo, waterLevel: p }, height);
       assert.equal(find("Current water marker").position.y, height);
-      assert.equal(instruments.readout.textContent, "Mực nước · " + p.toFixed(1) + "%");
+      assert.equal(instruments.readout.textContent, "Hố " + String(p).replace(".", ",") + "%");
       assert.equal(find("Sump water").visible, p > 0);
       if (p > 0) {
         const pit = find("Sump water");
         assert.ok(Math.abs(pit.position.y + pit.scale.y/2 - Math.min(height, WATER.floor)) < 1e-9);
       }
+    }
+    for (const [p, text] of [[0.01, "Hố <0,1%"], [99.99, "Hố >99,9%"]]) {
+      instruments.update({ ...demo, waterLevel: p }, waterSurfaceHeight(p));
+      assert.equal(instruments.readout.textContent, text);
     }
     instruments.update({ ...demo, waterLevel: 50, thresholds: { pumpOnThreshold: 65, pumpOffThreshold: 35 } }, waterSurfaceHeight(50));
     assert.equal(find("Pump on threshold"), undefined);
@@ -103,25 +107,30 @@ function makeEquipment(t) {
   return { scene, equipment };
 }
 
-test("cabinet clears maximum water and alert lamps follow fixed 40/70 bands", t => {
+test("cabinet clears maximum water and alert lamps follow physical flood bands", t => {
   const { scene, equipment } = makeEquipment(t);
   const cabinet = scene.getObjectByName("IoT control cabinet");
   assert.ok(new T.Box3().setFromObject(cabinet).min.y > waterSurfaceHeight(100));
   const probe = new T.Box3().setFromObject(equipment.probe);
-  assert.ok(probe.max.y < WATER.floor && probe.min.y > WATER.bottom);
+  assert.ok(Math.abs(probe.min.y-WATER.floor-.9)<.001);
   assert.equal(equipment.probe.geometry.type, "CylinderGeometry");
+  const post = new T.Box3().setFromObject(equipment.probePost);
+  const radius = (probe.min.y-WATER.bottom)*Math.tan(Math.PI/24);
+  assert.ok(equipment.probe.position.x-post.max.x>radius);
+  assert.ok(equipment.probe.position.x-radius>WATER.pitX-.6);
+  assert.ok(equipment.probe.position.z+radius<WATER.pitZ+.6);
   assert.equal(equipment.anchor.water[0], equipment.probe.position.x);
   assert.equal(equipment.anchor.water[2], equipment.probe.position.z);
-  assert.ok(equipment.anchor.water[1] >= probe.max.y && equipment.anchor.water[1] < WATER.floor);
+  assert.ok(probe.containsPoint(new T.Vector3(...equipment.anchor.water)));
   assert.ok(Math.hypot(equipment.probe.position.x - WATER.pitX,
-    equipment.probe.position.z - WATER.pitZ) > 0.5);
+    equipment.probe.position.z - WATER.pitZ) > 0.35);
   assert.ok(probe.min.y > -0.405); // The sump pump base ends at this height.
   assert.equal(scene.getObjectByName("Water level signal cable").material.color.getHexString(), "172328");
   assert.ok(equipment.rainBoard.getWorldPosition(new T.Vector3()).y > 7.5);
   const lit = () => ["safe", "warning", "flood"].filter(band =>
     scene.getObjectByName("Water alert " + band).material.emissiveIntensity > 0);
-  for (const [waterLevel, band] of [[0,"safe"],[40,"safe"],[40.1,"warning"],[69.9,"warning"],[70,"flood"],[100,"flood"]]) {
-    equipment.update({ ...demo, waterLevel, thresholds: { pumpOnThreshold: 65, pumpOffThreshold: 35 } });
+  for (const [waterLevel, band, basementFloodDepthCm] of [[0,"safe",0],[70,"safe",0],[90,"warning",0],[100,"warning",0],[100,"flood",1]]) {
+    equipment.update({...demo,waterLevel,basementFloodDepthCm});
     assert.deepEqual(lit(), [band]);
   }
   equipment.update(sceneInstrumentState({ ...demo, source: "LIVE", systemStatus: "OFFLINE", waterLevel: 90, pumpState: true }));

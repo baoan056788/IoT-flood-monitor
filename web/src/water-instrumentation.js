@@ -1,5 +1,5 @@
 import * as T from "three";
-import { WATER, waterSurfaceHeight, flowVisible, floodDisplayBand } from "./water-model.js";
+import { formatFillPct, WATER, waterSurfaceHeight, flowVisible, floodDisplayBand } from "./water-model.js";
 
 const gaugeX = 4.53;
 const gaugeZ = 2.23;
@@ -27,11 +27,11 @@ export function createWaterInstrumentation(scene, host) {
   for (const x of [3.35, 4.65]) box(0.08, 0.08, 1.4, x, 0.07, 2.8, "#455a61");
   box(1.4, 0.08, 0.08, 4, 0.07, 2.1, "#455a61");
 
-  const top = waterSurfaceHeight(100);
+  const top = waterSurfaceHeight(100,125);
   const scaleBackground = "#f5f7f6";
   const scaleInk = "#101a20";
   box(0.42, top - WATER.bottom + 0.17, 0.055, gaugeX, (top + WATER.bottom) / 2, gaugeZ, scaleBackground);
-  for (const y of [0.42, 2.74]) {
+  for (const y of [0.42, 0.65]) {
     box(0.70, 0.055, 0.065, 4.78, y, gaugeZ - 0.05, steel);
     box(0.05, 0.16, 0.135, 5.11, y, gaugeZ - 0.05, steel);
   }
@@ -45,27 +45,25 @@ export function createWaterInstrumentation(scene, host) {
     context.fillStyle = scaleInk;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.font = "bold 46px sans-serif";
-    context.fillText(percent + "%", 80, 33);
+    context.font = "bold 38px sans-serif";
+    context.fillText(percent + " cm", 80, 33);
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     const face = new T.Mesh(new T.PlaneGeometry(0.23, 0.112),
       new T.MeshBasicMaterial({ map: texture, toneMapped: false }));
-    face.name = "Scale number " + percent + "%";
+    face.name = "Scale number " + percent + " cm";
     face.position.set(gaugeX - 0.081, y, gaugeZ + 0.033);
     group.add(face);
   }
 
-  for (let percent = 0; percent <= 100; percent += 10) {
-    const y = waterSurfaceHeight(percent);
-    const numbered = [0, 10, 40, 70, 100].includes(percent);
-    box(numbered ? 0.17 : 0.11, numbered ? 0.023 : 0.016, 0.01,
-      gaugeX + 0.108, y, gaugeZ + 0.032, scaleInk).name =
-      "Gauge " + percent + "%";
-    if (numbered) printScaleNumber(percent, y);
+  for (const cm of [0,12,24,42,60,90,120]) {
+    const y = waterSurfaceHeight(0,cm);
+    const color = cm === 90 ? "#cc2020" : cm === 60 ? "#d97706" : cm === 42 ? "#007b80" : scaleInk;
+    box(.17,.012,.01,gaugeX+.108,y,gaugeZ+.032,color).name = "Gauge "+cm+" cm";
+    printScaleNumber(cm,y);
   }
   const colliders = group.children.slice();
-  const marker = box(0.44, 0.033, 0.038, gaugeX, WATER.bottom, gaugeZ + 0.064, "#097eaa");
+  const marker = box(0.16, 0.033, 0.038, gaugeX+.112, WATER.bottom, gaugeZ + 0.064, "#097eaa");
   marker.name = "Current water marker";
   const readout = document.createElement("div");
   readout.className = "sensor-readout";
@@ -113,15 +111,15 @@ export function createWaterInstrumentation(scene, host) {
       pitWater.visible = level != null && depth > 0;
       pitWater.scale.y = Math.max(0.001, depth);
       pitWater.position.y = WATER.bottom + depth / 2;
-      const readoutText = level == null ? "Mực nước · —" : "Mực nước · " + level.toFixed(1) + "%";
+      const readoutText = level == null ? "Mực nước · —" : "Hố " + formatFillPct(level) + (s.basementFloodDepthCm>0 ? " · Sàn " + (s.basementFloodDepthCm < .1 ? "<0,1" : "+" + s.basementFloodDepthCm.toFixed(1)) + " cm" : "");
       if (readout.textContent !== readoutText) readout.textContent = readoutText;
-      readout.dataset.band = floodDisplayBand(level);
+      readout.dataset.band = floodDisplayBand(level,s.basementFloodDepthCm);
       const h = height, flow = flowVisible(s), t = s.simulationTime || 0;
       intake.forEach((m, i) => {
         m.visible = flow;
         const f = (t * 0.8 + i / 8) % 1,
           a = i * 2.4,
-          r = 0.85 * (1 - f);
+          r = 0.45 * (1 - f);
         m.position.set(
           4 + Math.cos(a) * r,
           h+.018-f*f*Math.max(0,h-WATER.intake),

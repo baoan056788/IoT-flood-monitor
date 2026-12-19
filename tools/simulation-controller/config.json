@@ -1,10 +1,11 @@
 {
   "serialUrl": "rfc2217://127.0.0.1:4001",
-  "rainInflow": 8,
-  "pumpOutflow": 4,
-  "speed": 0.5,
-  "maxStepSeconds": 1.2,
-  "hysteresisDrainStep": 1.0,
-  "staleSeconds": 3.0,
-  "feedbackTimeoutSeconds": 3.0
+  "rainMmPerHour": 100,
+  "catchmentM2": 80,
+  "runoff": 0.9,
+  "pumpLps": 1.5,
+  "speed": 4,
+  "maxStepSeconds": 6,
+  "staleSeconds": 3,
+  "feedbackTimeoutSeconds": 9
 }

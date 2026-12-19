@@ -2,5 +2,10 @@
 version = 1
 firmware = '.pio/build/esp32dev_qa/firmware.bin'
 elf = '.pio/build/esp32dev_qa/firmware.elf'
-# RFC2217 cho phép công cụ QA đọc Serial.
+# RFC2217 cho phép công cụ QA đọc Serial và kích thích chân ENV của chip.
 rfc2217ServerPort = 4000
+vcdFile = '.pio/sump.vcd'
+
+[[chip]]
+name = 'sump'
+binary = 'sump.chip.wasm'

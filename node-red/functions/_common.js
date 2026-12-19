@@ -17,8 +17,8 @@ const DEVICE_ID = env.get("DEVICE_ID");
 const now = Date.now();
 const isStrategy = strategy => strategy === "HYSTERESIS" || strategy === "DRAIN";
 const validThresholds = pair => Boolean(pair && Number.isInteger(pair.pumpOffThreshold)
-  && Number.isInteger(pair.pumpOnThreshold) && pair.pumpOffThreshold >= 0
-  && pair.pumpOffThreshold < pair.pumpOnThreshold && pair.pumpOnThreshold <= 100);
+  && Number.isInteger(pair.pumpOnThreshold) && pair.pumpOffThreshold >= 25
+  && pair.pumpOnThreshold - pair.pumpOffThreshold >= 10 && pair.pumpOnThreshold <= 90);
 const iso = (t) => (t == null ? null : new Date(t).toISOString());
 
 // Trạng thái tất cả thiết bị nằm trong global context (bộ nhớ RAM của Node-RED,

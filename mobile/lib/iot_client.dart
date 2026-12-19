@@ -28,7 +28,7 @@ Uri parseOrigin(String value) {
 }
 
 bool validPair(int? on, int? off) =>
-    on != null && off != null && off >= 0 && off < on && on <= 100;
+    on != null && off != null && off >= 25 && on-off >= 10 && on <= 90;
 
 class Snapshot {
   Snapshot(this.json);

@@ -2,9 +2,9 @@ import * as T from "three";
 import { floodDisplayBand, waterSurfaceHeight } from "./water-model.js";
 
 const wallX = 5.125;
-const cabinetPosition = [wallX - .04, waterSurfaceHeight(100) + .28, 1.66];
+const cabinetPosition = [wallX - .04, 3.18, 1.66];
 const rainPosition = [-3, 7.68, 2.8];
-const probePosition = [3.53, -0.23, 3.25];
+const probePosition = [3.69, .94, 3.08];
 
 export function createSceneDevices(scene, architecture, { box, cyl, mat }) {
   const steel = mat("#9babb0", 0.33, 0.7);
@@ -52,15 +52,46 @@ export function createSceneDevices(scene, architecture, { box, cyl, mat }) {
 
   const [px, py, pz] = probePosition;
   const stainless = mat("#d8e2e5", .27, .78);
-  const probe = cyl(.095, .34, px, py, pz, stainless);
-  probe.name = "Water level probe · GPIO34";
-  cyl(.097, .022, px, py - .155, pz, black);
-  cyl(.105, .064, px, py + .157, pz, stainless);
-  cyl(.051, .045, px, py + .196, pz, black);
-  box(.19, .04, .104, 3.445, py + .12, pz, steel);
-  const probeCable = route([[px,py+.21,pz], [3.455,py+.21,pz], [3.455,.105,pz],
-    [3.455,.105,2.27], [5.09,.105,2.27], [5.09,2.93,2.27], [5.09,2.93,1.43],
-    [5.09,3.02,1.43]], .022, scene, black);
+  // SEN0627 bell opening faces down at +90 cm from the floor.
+  const probe = new T.Mesh(new T.CylinderGeometry(.0174,.02178,.0437,32), stainless);
+  probe.position.set(px,py+.02185,pz);
+  probe.name = "SEN0627 · UART2";
+  scene.add(probe);
+  cyl(.019,.003,px,py,pz,black);
+  cyl(.013,.02,px,py+.054,pz,brass);
+  box(.33,.012,.055,px-.15,py+.052,pz,steel);
+  // Keep the upright clear of the full 15° beam at the dry bottom.
+  const probePost = box(.025,1.51,.025,3.43,.23,pz,steel);
+  const probeCable = route([[px,py+.07,pz],[3.43,py+.09,pz],[3.43,1.03,2.18],
+    [5.09,1.03,2.18],[5.09,3.02,2.18],[5.09,3.02,1.43]], .008, scene, black);
+  for (const [y,color] of [[-.48,brass],[.02,relayBlue]]) {
+    cyl(.04,.052,4.47,y,3.16,color);
+    cyl(.008,.22,4.47,y,3.16,steel);
+    box(.13,.018,.03,4.53,y+.095,3.16,steel);
+  }
+  // Trench grate along the slab, with chevrons pointing towards the sump.
+  box(7.95,.012,.14,-.62,.046,2.8,housing);
+  function batch(w,h,d,material,poses) {
+    const mesh = new T.InstancedMesh(new T.BoxGeometry(w,h,d),material,poses.length);
+    const local = new T.Object3D();
+    poses.forEach(([x,y,z,angle=0],i)=>{
+      local.position.set(x,y,z);
+      local.rotation.y=angle;
+      local.updateMatrix();
+      mesh.setMatrixAt(i,local.matrix);
+    });
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    colliders.push(mesh);
+  }
+  batch(.018,.014,.14,steel,Array.from({length:56},(_,i)=>[-4.5+i*.14,.054,2.8]));
+  const arrows = [];
+  for (let x=-4;x<3;x+=1.25) for (const sign of [-1,1])
+    arrows.push([x,.068,2.8+sign*.05,sign*.6]);
+  batch(.18,.01,.03,brass,arrows);
+  const floorProbe = cyl(.025,.016,3.28,.048,2.64,liner);
+  floorProbe.name = "F03-16PS · tiếp điểm sàn";
+  route([[3.28,.055,2.64],[3.36,.055,2.64],[3.36,.055,2.18],[3.43,.055,2.18]],.004,scene,black);
   probeCable.name = "Water level signal cable";
   route([[5.09,3.02,1.88], [5.09,2.91,1.88], [5.09,2.91,2.68],
     [5.09,.83,2.68], [4.29,.83,2.68]], .027, scene);
@@ -108,7 +139,7 @@ export function createSceneDevices(scene, architecture, { box, cyl, mat }) {
     dialContext.textBaseline = "middle";
     dialContext.fillStyle = "#a8c1ba";
     dialContext.font = "600 23px sans-serif";
-    dialContext.fillText("MỰC NƯỚC", 192, 26);
+    dialContext.fillText("ĐẦY HỐ THU", 192, 26);
     dialContext.fillStyle = "#9ef5ba";
     dialContext.font = "bold 79px monospace";
     dialContext.fillText(value, 192, 97);
@@ -142,17 +173,18 @@ export function createSceneDevices(scene, architecture, { box, cyl, mat }) {
     mesh.material.emissive.set(active ? color : "#000000");
     mesh.material.emissiveIntensity = active ? .82 : 0;
   }
-  const anchor = { rain: [-3,7.81,2.8], water: [px, py + .21, pz], esp: [4.96,3.29,1.69] };
+  const anchor = { rain: [-3,7.81,2.8], water: probe.position.toArray(), esp: [4.96,3.29,1.69] };
   let previous;
   return {
     anchor,
     colliders,
     rainBoard,
     probe,
+    probePost,
     cabinetBack,
     pumpLamp,
     update(state) {
-      const band = floodDisplayBand(state.waterLevel);
+      const band = floodDisplayBand(state.waterLevel,state.basementFloodDepthCm);
       const connected = state.source === "DEMO" || band !== "unknown" && state.systemStatus === "ONLINE";
       updateDisplay(connected ? state.waterLevel : null);
       const mode = connected ? state.controlMode : null;

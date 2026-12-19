@@ -1,4 +1,4 @@
-"""Target the existing Wokwi potentiometer through its Windows UIA range."""
+"""Target the existing Wokwi rain and mode switches only."""
 import ctypes
 from ctypes import wintypes
 import os
@@ -8,6 +8,12 @@ import time
 WORKSPACE = os.environ.get("IOT_LOCAL_WOKWI_LABEL", "wokwi-cloud")
 TITLE = re.compile(r"^Wokwi Simulator - " + re.escape(WORKSPACE) + r" - Visual Studio Code$")
 SWITCH_PARTS = ("rain1", "mode1")
+
+try:
+    from _ctypes import COMError
+except ImportError:
+    COMError = OSError
+UI_ERRORS = (OSError, COMError, ImportError)
 
 class TargetUnavailable(RuntimeError):
     pass
@@ -38,8 +44,12 @@ def window_handle():
     return found[0]
 
 
-class WokwiPotentiometer:
-    def __init__(self):
+class WokwiSwitches:
+    def __init__(self, send):
+        self.send = send
+        self.uia = None
+
+    def _connect(self):
         from comtypes.client import CreateObject, GetModule
         GetModule("UIAutomationCore.dll")
         from comtypes.gen import UIAutomationClient as api
@@ -57,40 +67,9 @@ class WokwiPotentiometer:
             raise TargetUnavailable("Expected one Wokwi simulator document.")
         return documents.GetElement(0)
 
-    def _range(self, handle):
-        a, u = self.api, self.uia
-        owner = self._simulator(handle)
-        sliders = owner.FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(
-            a.UIA_ControlTypePropertyId, a.UIA_SliderControlTypeId))
-        result = []
-        for i in range(sliders.Length):
-            el = sliders.GetElement(i)
-            if not el.CurrentIsEnabled or el.CurrentIsOffscreen:
-                continue
-            pattern = el.GetCurrentPattern(a.UIA_RangeValuePatternId)
-            if pattern:
-                rv = pattern.QueryInterface(a.IUIAutomationRangeValuePattern)
-                if rv.CurrentMinimum == 0 and rv.CurrentMaximum == 1023 and not rv.CurrentIsReadOnly:
-                    result.append(rv)
-        if len(result) != 1:
-            raise TargetUnavailable(f"Expected one visible writable Wokwi slider with range 0–1023; found {len(result)}.")
-        return result[0]
-
-    def get(self):
-        self.handle = window_handle()
-        self.slider = self._range(self.handle)
-        return round(self.slider.CurrentValue)
-
-    def set(self, value, expected, may_write):
-        if window_handle() != self.handle or round(self.slider.CurrentValue) != expected:
-            raise TargetUnavailable("Potentiometer changed while preparing the write.")
-        if not may_write():
-            raise TargetUnavailable("Serial or desired operating state changed before the write.")
-        sent = time.monotonic()
-        self.slider.SetValue(value)
-        return sent
-
     def switches(self):
+        if self.uia is None:
+            self._connect()
         handle = window_handle()
         a, u = self.api, self.uia
         nodes = self._simulator(handle).FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(

@@ -72,3 +72,5 @@ node-red/.config.*.json.backup
 node-red/lib/
 node-red/context/
 node-red/.runtime/
+
+/.runtime/

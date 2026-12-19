@@ -14,6 +14,8 @@ function createDemoNotifications({now,current,deliveryState,enqueue}){
       !Number.isFinite(s.water)||s.water<0||s.water>100||typeof s.pump!=='boolean'||typeof s.rain!=='boolean'||
       !['AUTO','MANUAL'].includes(s.mode)||(s.mode==='AUTO'&&!['HYSTERESIS','DRAIN'].includes(s.autoStrategy))||
       s.source!==undefined||s.deviceId!==undefined)return {error:'INVALID_DEMO_STATE'};
+    if(s.schemaVersion===2 && (!Number.isFinite(s.waterHeightCm) || s.waterHeightCm<0 || s.waterHeightCm>346 ||
+       Math.abs(s.water-Math.min(s.waterHeightCm/.6,100))>.01))return {error:'INVALID_DEMO_STATE'};
     if(s.revision!==state.revision)return {error:'REVISION_CONFLICT'};
     if(!state.enabled||!state.demoEnabled||deliveryState()!=='READY')return {result:'DISABLED_OR_UNAVAILABLE'};
     const at=now();
@@ -31,6 +33,8 @@ function createDemoNotifications({now,current,deliveryState,enqueue}){
     run.at=at;
     const p={source:'DEMO',revision:state.revision,water:s.water,rain:s.rain,pump:s.pump,
       mode:s.mode,autoStrategy:s.mode==='AUTO'?s.autoStrategy:null,receivedAt:new Date(at).toISOString()};
+    if(s.schemaVersion===2) Object.assign(p,{schemaVersion:2,sensorValid:true,waterHeightCm:s.waterHeightCm,
+      basementFloodDepthCm:Math.max(0,s.waterHeightCm-60),pumpSafetyStatus:s.pumpSafetyStatus});
     // Seq 0 chỉ tạo mốc cho lượt DEMO.
     const events=run.transitions.observe(p,at,{baseline:s.seq===0});
     if(!events.length)return {result:'NO_EVENT'};

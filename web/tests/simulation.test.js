@@ -60,6 +60,7 @@ test("fixed step independent of frame rate and speed", () => {
   let a = new Simulation(),
     b = new Simulation();
   a.start();
+  a.simulationSpeed = 1;
   b.start();
   for (let i = 0; i < 600; i++) a.advance(1 / 60);
   b.simulationSpeed = 4;

@@ -3,14 +3,16 @@
 
 #include <stdint.h>
 
-#define FW_VERSION "2.1.0-mqtt4"
+#define FW_VERSION "3.0.0-sen0627"
 
 constexpr int PUMP_PIN = 26;  // GPIO26 xuất mức số cho LED bơm.
-constexpr int WATER_PIN = 34;  // GPIO34 đọc biến trở bằng ADC1.
+constexpr int SONAR_RX = 16;
+constexpr int SONAR_TRIGGER = 17;
+constexpr int FLOOR_WET = 14;
+constexpr int LOW_FLOAT = 32;
+constexpr int HIGH_FLOAT = 33;
 constexpr int RAIN_PIN = 27;  // GPIO27 INPUT_PULLUP, LOW báo mưa.
 constexpr int MODE_PIN = 25;  // GPIO25 INPUT_PULLUP, HIGH chọn AUTO.
-
-constexpr float ADC_MAX = 4095.0f;  // Giá trị lớn nhất của ADC 12 bit.
 
 constexpr const char* WIFI_SSID = "Wokwi-GUEST";
 constexpr const char* WIFI_PASSWORD = "";
@@ -25,7 +27,7 @@ constexpr const char* MQTT_SERVER = IOT_MQTT_SERVER;
 constexpr uint16_t MQTT_PORT = IOT_MQTT_PORT;
 // Namespace chung với Node-RED và Web.
 constexpr const char* TOPIC_PREFIX = "iot-flood-monitor/group03";
-constexpr uint16_t MQTT_BUFFER_SIZE = 512;
+constexpr uint16_t MQTT_BUFFER_SIZE = 1536;
 constexpr uint16_t MQTT_KEEPALIVE_S = 15;  // Keepalive MQTT, tách với heartbeat ứng dụng.
 
 constexpr uint32_t CONTROL_PERIOD_MS = 100;  // Nhịp đọc GPIO và cập nhật bơm.

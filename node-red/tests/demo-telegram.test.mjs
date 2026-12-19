@@ -44,7 +44,7 @@ for(const scenario of ['hysteresis','storm','manual']){
     sim.afterTick=state=>publisher.observe(state);
     if(scenario==='manual'){
       sim.controlMode='MANUAL';
-      sim.setLevel(0);
+      sim.setHeight(30);
       sim.play();
       publisher.observe(sim);
       sim.setRain(100);
@@ -52,7 +52,7 @@ for(const scenario of ['hysteresis','storm','manual']){
     publisher.observe(sim);
     for(let i=0;i<1300;i++){
       advance(50);
-      if(scenario==='manual'&&i===50)sim.manualCommand=true;
+      if(scenario==='manual'&&i===50){sim.manualCommand=true;sim.setHeight(61);}
       if(scenario==='manual'&&i===430){sim.manualCommand=false;sim.setRain(0);}
       sim.advance(DT);
       publisher.observe(sim);
@@ -64,7 +64,7 @@ for(const scenario of ['hysteresis','storm','manual']){
     assert.equal(service.observeDemo(packets.at(-1)).result,'DUPLICATE');
     await service.settled();
     const expected=scenario==='storm'?['E01','E02','E03','E04','E05']
-      :scenario==='manual'?['E01','E02','E03']:['E01','E02','E03','E05'];
+      :scenario==='manual'?['E01','E02','E03']:['E02','E03'];
     for(const id of expected)assert.ok(messages.some(message=>message.includes(id)),id);
     assert.ok(messages.every(message=>message.startsWith('[DEMO] ')&&message.includes('Mô phỏng')&&!message.includes('LIVE')));
     assert.equal(service.status().sent,0);

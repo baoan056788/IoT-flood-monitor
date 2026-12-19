@@ -27,7 +27,8 @@ mkdirSync(controller, { recursive: true });
 mkdirSync(red, { recursive: true });
 rmSync(join(controller, 'stop'), { force: true });
 writeJson(join(controller, 'cloud-control.json'), { origin: 'http://127.0.0.1:8092', token });
-const flows = join(red, 'flows.json');
+// Keep the operator's previous editor flow intact during migration.
+const flows = join(red, 'flows-sump-v3.json');
 if (!existsSync(flows)) copyFileSync(join(root, 'node-red/flows.json'), flows);
 const redEnv = { IOT_LOCAL_DEMO: '1', NODE_RED_HOST: '127.0.0.1', NODE_RED_PORT: '1880',
   MQTT_HOST: '127.0.0.1', MQTT_PORT: '28870', DEVICE_ID: 'esp32-01', IOT_HISTORY_DB: historyFile,
@@ -70,6 +71,6 @@ launch(process.execPath, [join(root, 'web/node_modules/vite/bin/vite.js')], join
   { IOT_LOCAL_DEMO: '1', VITE_WEB_SESSION: 'true', VITE_MQTT_ENDPOINT: 'ws://localhost:5173/mqtt' });
 launch(join(runtime, 'venv/Scripts/pythonw.exe'), [
   join(root, 'tools/simulation-controller/controller.py'), ...(debug ? ['--debug-ui', '--automatic'] : []),
-], root, { IOT_LOCAL_DEMO_DIR: runtime, IOT_LOCAL_WOKWI_LABEL: basename(root) });
+], root, { IOT_LOCAL_DEMO_DIR: runtime, IOT_SIM_RAIN_MM_H: process.env.IOT_SIM_RAIN_MM_H ?? "60", IOT_LOCAL_WOKWI_LABEL: basename(root) });
 writeJson(join(runtime, 'ready.json'), { pid: process.pid, root });
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void stop(0));

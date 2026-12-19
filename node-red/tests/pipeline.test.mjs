@@ -1,5 +1,6 @@
 // REAL localhost TCP/WS + Node-RED runtime, EMULATED device (not Wokwi evidence).
 import test from 'node:test';
+import {measurement} from '../../web/src/water-model.js';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import {spawn} from 'node:child_process';
@@ -80,6 +81,19 @@ test('isolated real Node-RED pipeline: auth, collect, 3 strategies, rain, ACK, s
     await connectDevice();
     for(const [water,on] of [[20,false],[50,false],[80,true],[50,true],[20,false]]){pump=on;await collect(water);mark('HYSTERESIS '+water+' '+on);}
     await until(()=>web.snapshot().systemStatus==='ONLINE','online status');
+    for(const cm of [42,60,61,90,null]){
+      const data=cm==null ? {sensorValid:false,sensorRawValue:null,sensorStatus:'STALE',floodState:'SENSOR_FAULT'} :
+        {...measurement(cm),sensorValid:true,sensorRawValue:150-cm,sensorDistanceCm:150-cm,sensorStatus:'OK'};
+      seq++;
+      publish('collect',{id:'esp32-01',key,seq,schemaVersion:2,...data,rain:false,mode,pump:cm!==null,
+        pumpSafetyStatus:cm===null?'SENSOR_LOCK':'READY',lowOK:true,highWet:cm>=58,rssi:-52,uptime:seq});
+      await until(()=>web.telemetry(APP.telemetry).value?.seq===seq,'v2 '+seq);
+      assert.equal(web.snapshot().floodState,data.floodState);
+      assert.equal(web.snapshot().waterHeightCm??null,cm);
+      if(cm===null)assert.equal(web.snapshot().waterLevel,null);
+      mark('V2 '+data.floodState);
+    }
+    await collect(20);
     const cmd=web.sendControl('SET_STRATEGY','DRAIN');
     await until(()=>web.commands.some(c=>c.cmd==='SET_STRATEGY'&&c.status==='APPLIED'),'strategy ACK');
     assert.equal(strategy,'DRAIN');

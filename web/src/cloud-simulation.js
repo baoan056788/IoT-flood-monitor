@@ -7,7 +7,7 @@ export function bindCloudSimulation({ demoPanel, livePanel, onDemo }) {
   const live = document.createElement("fieldset");
   live.className = "cloud-simulation";
   live.innerHTML = '<legend>Môi trường Wokwi</legend><p role="status"></p>' +
-    '<label>Mực nước <output>—</output><input type="range" min="0" max="100"></label>' +
+    '<label>Cao từ đáy hố <output>—</output><input type="range" min="0" max="125"></label>' +
     '<label><input type="checkbox" data-rain-switch> Mưa</label> ' +
     '<label>Chế độ <select><option value="AUTO">Auto</option><option value="MANUAL">Manual</option></select></label>';
   demoPanel.querySelector(".section-title").after(demo);
@@ -97,8 +97,8 @@ export function bindCloudSimulation({ demoPanel, livePanel, onDemo }) {
       environmentFeedback = "Không gửi được yêu cầu hoặc mất kết nối";
     } finally { busy = false; }
   }
-  water.oninput = () => { dragging = true; output.value = water.value + "%"; };
-  water.onchange = () => { dragging = false; void environmentCommand("SET_WATER_LEVEL", water.valueAsNumber); };
+  water.oninput = () => { dragging = true; output.value = water.value + " cm"; };
+  water.onchange = () => { dragging = false; void environmentCommand("SET_HEIGHT_CM", water.valueAsNumber); };
   water.onblur = () => { dragging = false; };
   live.onpointercancel = () => { dragging = false; };
   rain.onchange = () => void environmentCommand("SET_RAIN", rain.checked);
@@ -110,14 +110,14 @@ export function bindCloudSimulation({ demoPanel, livePanel, onDemo }) {
     get canEdit() { return account?.role === "operator" && !busy; },
     demoCommand,
     renderLive(state) {
-      const canWrite = account?.role === "operator" && environment?.ready && state.waterLevel != null && !busy;
+      const canWrite = account?.role === "operator" && environment?.ready && (state.waterHeightCm != null || state.sensorStatus==="OUT_OF_RANGE") && !busy;
       water.disabled = !canWrite;
       mode.disabled = !canWrite || !environment.switches;
       rain.indeterminate = state.rainEnabled == null;
       rain.disabled = mode.disabled || rain.indeterminate;
       if (!dragging && !busy) {
-        water.value = state.waterLevel ?? 0;
-        output.value = state.waterLevel == null ? "—" : Math.round(state.waterLevel) + "%";
+        water.value = state.waterHeightCm ?? 0;
+        output.value = state.waterHeightCm == null ? "—" : Math.round(state.waterHeightCm) + " cm";
       }
       rain.checked = state.rainEnabled === true;
       mode.value = state.controlMode === "MANUAL" ? "MANUAL" : "AUTO";

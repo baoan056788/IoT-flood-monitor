@@ -2,12 +2,13 @@ import { createElement, ChartNoAxesColumnIncreasing, TrendingUp, Droplet, CloudR
   TriangleAlert, ShieldCheck, PlayCircle, Clock, List, Download, RefreshCw,
   SlidersHorizontal, Radio, Send } from 'lucide';
 import './history.css';
+import { formatFillPct } from './water-model.js';
 
 const rangeOptions = { '60m': '60 phút gần nhất', today: 'Hôm nay', '24h': '24 giờ qua', '7d': '7 ngày qua', '30d': '30 ngày qua' };
 const categories = { '': 'Tất cả sự kiện chính', flood: 'Ngập', pump: 'Máy bơm', rain: 'Mưa', control: 'Điều khiển', connection: 'Kết nối', telegram: 'Telegram' };
 const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' });
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
-const pct = value => value == null ? '—' : number.format(value) + '%';
+const pct = formatFillPct;
 const count = value => number.format(value) + ' lần';
 const duration = value => value == null ? '—' : value < 60000 ? Math.round(value / 1000) + ' giây'
   : (value >= 3600000 ? Math.floor(value / 3600000) + ' giờ ' : '') + Math.floor(value / 60000) % 60 + ' phút';
@@ -64,7 +65,7 @@ function eventDetails(item) {
     return [commands[data.command], statuses[data.status], data.reason].filter(Boolean).join(' · ');
   }
   return ({
-    E01: 'Mực nước đạt ngưỡng cảnh báo (≥ 70%).',
+    E01: 'V1 · Cảnh báo theo thang cũ (≥ 70%).',
     E02: 'ESP32 ghi nhận máy bơm đang chạy.',
     E03: 'ESP32 ghi nhận máy bơm đã dừng.',
     E04: 'Mực nước về 0%.',
@@ -78,9 +79,9 @@ async function read(path, filters, signal) {
   return response.json();
 }
 
-function plot(rows, daily, bars = false) {
+function plot(rows, daily, bars = false, physical = false) {
   const keys = bars ? pumpSeries : waterSeries;
-  const title = bars ? 'Thời gian chạy bơm' : 'Diễn biến mực nước';
+  const title = bars ? 'Thời gian chạy bơm' : physical ? 'Độ đầy hố thu' : 'Mực nước theo thang v1';
   const holder = element('section', null, 'history-chart');
   const heading = element('h3', title, 'history-title');
   heading.prepend(icon(bars ? ChartNoAxesColumnIncreasing : TrendingUp));
@@ -191,7 +192,7 @@ export function mountHistory(root) {
     <label><span class="history-sr">Tìm kiếm</span><input data-query maxlength="100" type="search" placeholder="Tìm sự kiện"></label>
     <button type="button" data-csv>Xuất CSV</button></div>
     <p data-event-status role="status" class="history-muted"></p>
-    <div class="history-scroll"><table><thead><tr><th>Thời gian (UTC+7)</th><th>Sự kiện</th><th>Mực nước</th><th>Chi tiết</th></tr></thead><tbody></tbody></table></div>
+    <div class="history-scroll"><table><thead><tr><th>Thời gian (UTC+7)</th><th>Sự kiện</th><th>Hố (v2) / thang cũ (v1)</th><th>Chi tiết</th></tr></thead><tbody></tbody></table></div>
     <button type="button" data-more hidden>Xem thêm</button></section>`;
   const q = selector => root.querySelector(selector);
   q('h2').prepend(icon(ChartNoAxesColumnIncreasing));
@@ -232,7 +233,7 @@ export function mountHistory(root) {
         badge.prepend(icon(pictogram));
         row.append(element('td', dateTime.format(new Date(record.at))));
         row.insertCell().append(badge);
-        row.append(element('td', pct(record.water)), element('td', eventDetails(record)));
+        row.append(element('td', record.water == null ? '—' : pct(record.water) + (record.details?.schemaVersion === 2 ? ' · v2' : ' · v1')), element('td', eventDetails(record)));
         body.append(row);
       }
       eventStatus.textContent = body.children.length ? '' : 'Chưa có sự kiện trong khoảng đã chọn.';
@@ -257,18 +258,22 @@ export function mountHistory(root) {
       filter = { ...args, from: data.from, to: data.to };
       info.textContent = !data.samples ? 'Chưa có mẫu ' + args.source + ' trong khoảng đã chọn.'
         : data.observedMs < data.rangeMs - 10000 ? 'Dữ liệu chưa đầy đủ trong khoảng đã chọn.' : '';
+      if (data.samples) info.textContent += data.schemaVersion===2
+        ? ' V2 · % đầy hố thu · Cao nhất '+(data.maxHeightCm??'—')+' cm từ đáy · '+data.legacySamples+' mẫu v1 tách riêng.'
+        : ' V1 · % theo thang cũ, chưa quy đổi.';
       q('[data-kpi]').append(...fields.map(([key, label, format, pictogram, color]) => {
         const kpi = element('div', null, 'history-kpi ' + color);
         const emblem = element('span', null, 'history-emblem');
         emblem.append(icon(pictogram));
         const content = element('div', null, 'history-value');
-        content.append(element('span', label), element('strong', data.samples ? format(data[key]) : '—'));
+        const title = data.schemaVersion === 2 ? label.replace('Mực nước', 'Độ đầy hố') : label;
+        content.append(element('span', title), element('strong', data.samples ? format(data[key]) : '—'));
         kpi.append(emblem, content);
         return kpi;
       }));
       const daily = data.rangeMs > 86400000;
       const samples = data.buckets.map(bucket => ({ ...bucket, pumpMs: bucket.observedMs ? bucket.pumpMs : null }));
-      q('[data-charts]').append(plot(samples, daily), plot(samples, daily, true));
+      q('[data-charts]').append(plot(samples, daily, false, data.schemaVersion === 2), plot(samples, daily, true));
       await loadEvents();
     } catch (error) {
       if (!pending.signal.aborted) info.textContent = error.message + ' Chọn Làm mới để thử lại.';
@@ -289,7 +294,7 @@ export function mountHistory(root) {
       const text = String(value ?? '');
       return '"' + (/^[=+@\-\t\r]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
     };
-    const records = ['Thời gian UTC,Loại,Sự kiện,Mực nước (%),Chi tiết'];
+    const records = ['Thời gian UTC,Loại,Sự kiện,Đầy hố thu v2 hoặc thang cũ v1 (%),Chi tiết'];
     try {
       let cursor;
       do {

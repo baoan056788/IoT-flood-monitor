@@ -1,7 +1,7 @@
 function Read-TeamConfig([string]$Directory) {
     $raw = Get-Content -LiteralPath (Join-Path $Directory 'deployment.json') -Raw | ConvertFrom-Json
     $config = [pscustomobject]@{
-        Host = $raw.SshHost ?? '3.27.162.133'
+        Host = $raw.SshHost ?? 'gateway.example.invalid'
         User = $raw.SshUser ?? 'ubuntu'
         SshPort = $raw.SshPort ?? 22
         KeyPath = $raw.KeyPath
@@ -10,7 +10,7 @@ function Read-TeamConfig([string]$Directory) {
         BrokerPort = $raw.BrokerPort ?? 28870
         EditorPort = $raw.EditorPort ?? $(if ($raw.SshUser) { 1882 } else { 1881 })
         EditorLocalPort = $raw.EditorLocalPort ?? 18881
-        Origin = $raw.Origin ?? 'https://3-27-162-133.sslip.io'
+        Origin = $raw.Origin ?? 'https://gateway.example.invalid'
         Team = $null -ne $raw.SshUser
         MemberLiveEnabled = ($raw.MemberLiveEnabled -is [bool]) -and $raw.MemberLiveEnabled
     }

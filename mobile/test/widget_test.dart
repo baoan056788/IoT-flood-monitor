@@ -1,7 +1,7 @@
 import 'package:floodmonitor/iot_client.dart';
 import 'package:floodmonitor/main.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 Snapshot device({
   required String mode,
@@ -36,8 +36,43 @@ void main() {
     expect(validPair(70, 40), isTrue);
     expect(validPair(40, 70), isFalse);
     expect(validPair(70, -1), isFalse);
+    expect(validPair(90, 80), isTrue);
+    expect(validPair(95, 40), isFalse);
+    expect(validPair(70, 24), isFalse);
+    expect(validPair(70, 65), isFalse);
   });
   for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('V2 SUMP_FULL, FLOOR_FLOODED and fault at $width dp', (tester) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Future<void> show(String state, int? cm) async {
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: LevelCard(
+          status: 'pending', demoMode: true,
+          data: {
+            'schemaVersion': 2, 'water': cm == null ? null : 100,
+            'waterHeightCm': cm, 'basementFloodDepthCm': cm==null?null:cm-60,
+            'sensorStatus': cm==null?'STALE':'OK',
+            'pumpSafetyStatus': cm==null?'SENSOR_LOCK':'READY',
+            'floodState': state,
+            'dangerLatched': cm == null, 'floorWet': cm == null, 'highWet': true,
+          },
+        ))));
+        expect(tester.takeException(), isNull);
+      }
+      await show('SUMP_FULL', 60);
+      expect(find.text('Hố thu đầy'), findsOneWidget);
+      expect(find.textContaining('835–2501 L'), findsOneWidget);
+      await show('FLOOR_FLOODED', 61);
+      expect(find.textContaining('Ngập sàn 1.0 cm'), findsOneWidget);
+      await show('SENSOR_FAULT', null);
+      expect(find.text('Lỗi cảm biến'), findsOneWidget);
+      expect(find.text('Tiếp điểm sàn ướt'), findsOneWidget);
+      expect(find.text('Giữ cảnh báo nguy hiểm'), findsOneWidget);
+      expect(find.textContaining('STALE'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
     testWidgets('Home, History and Settings fit a $width dp viewport', (
       tester,
     ) async {

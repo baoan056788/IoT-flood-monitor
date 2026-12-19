@@ -18,7 +18,8 @@ function readFunction(file) {
 }
 const common = readFunction("functions/_common.js");
 export function functionCode(name) {
-  return `${common}\n${readFunction(`functions/${name}.js`)}`;
+  const decoder = name === "collect" ? readFunction("../web/src/measurement-contract.js").replace("export function", "function") : "";
+  return `${common}\n${decoder}${readFunction(`functions/${name}.js`)}`;
 }
 
 const nodes = [];

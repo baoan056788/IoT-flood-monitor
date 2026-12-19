@@ -11,7 +11,7 @@ void main() => runApp(const FloodApp());
 
 const defaultOrigin = localDemo ? localGateway : String.fromEnvironment(
   'IOT_ORIGIN',
-  defaultValue: 'https://3-27-162-133.sslip.io',
+  defaultValue: 'https://gateway.example.invalid',
 );
 const surface = Color(0xffedf4fd);
 const header = Color(0xff06477f);
@@ -392,212 +392,6 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
-  Widget liveCard(Json data) {
-    final water = data['water'] as num?;
-    final (label, color, symbol) = switch (water) {
-      null => ('Chờ dữ liệu', Colors.blueGrey, Icons.sensors_off),
-      >= 70 => ('Cảnh báo ngập', flood, Icons.warning_amber_rounded),
-      > 40 => ('Mực nước cao', warning, Icons.warning_amber_rounded),
-      _ => ('An toàn', normal, Icons.verified_user_outlined),
-    };
-    final props = [
-      (
-        Icons.water_drop_outlined,
-        'Mưa',
-        data['rain'] == null
-            ? '—'
-            : data['rain'] == true
-            ? 'Có'
-            : 'Không',
-      ),
-      (
-        Icons.settings_input_component_outlined,
-        'Bơm',
-        data['pump'] == null
-            ? '—'
-            : data['pump'] == true
-            ? 'Bật'
-            : 'Tắt',
-      ),
-      (
-        Icons.tune,
-        'Chế độ',
-        data['mode'] == null
-            ? '—'
-            : data['mode'] == 'AUTO'
-            ? 'Auto'
-            : 'Thủ công',
-      ),
-      (
-        Icons.layers_outlined,
-        'Chiến lược',
-        switch (data['autoStrategy']) {
-          'DRAIN' => 'Auto Drain',
-          'HYSTERESIS' => 'Hysteresis',
-          _ => '—',
-        },
-      ),
-    ];
-    return Panel(
-      title: demoMode ? 'Giám sát DEMO' : 'Giám sát LIVE',
-      trailing: demoMode
-          ? Text(
-              water == null ? 'Chờ phiên chung' : 'Phiên chung',
-              style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
-            )
-          : water == null
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.schedule, size: 15, color: Colors.blueGrey),
-                const SizedBox(width: 4),
-                Text(
-                  viTime(data['receivedAt']),
-                  semanticsLabel:
-                      'Cập nhật ${viTime(data['receivedAt'])} giờ Việt Nam',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xff4d6072),
-                  ),
-                ),
-              ],
-            ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.water_drop_outlined, color: inkBlue, size: 26),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  percent(water),
-                  style: const TextStyle(
-                    color: inkBlue,
-                    fontSize: 36,
-                    height: 1,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Container(
-                width: 1,
-                height: 23,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: const Color(0xffcbd7e8),
-              ),
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(symbol, size: 15, color: color),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: color,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: LinearProgressIndicator(
-              value: water == null ? 0 : (water / 100).clamp(0.0, 1.0),
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(8),
-              color: inkBlue,
-              backgroundColor: const Color(0xffd6e1ef),
-            ),
-          ),
-          LayoutBuilder(
-            builder: (context, box) {
-              final columns =
-                  box.maxWidth / MediaQuery.textScalerOf(context).scale(1) >=
-                      270
-                  ? 4
-                  : 2;
-              final width = (box.maxWidth - (columns - 1) * 5) / columns;
-              return Wrap(
-                spacing: 5,
-                runSpacing: 5,
-                children: [
-                  for (final (icon, name, value) in props)
-                    SizedBox(
-                      width: width,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xffeef4fc),
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(icon, size: 15, color: inkBlue),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name,
-                                    style: const TextStyle(
-                                      fontSize: 9,
-                                      height: 1.12,
-                                    ),
-                                  ),
-                                  Text(
-                                    value,
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          if (water == null)
-            Padding(
-              padding: const EdgeInsets.only(top: 5),
-              child: Text(status, style: Theme.of(context).textTheme.bodySmall),
-            ),
-          if (api == null)
-            TextButton(onPressed: configure, child: const Text('Đăng nhập')),
-        ],
-      ),
-    );
-  }
-
   Widget telegramCard() => compactSwitch(
     title: demoMode ? 'Telegram khi chạy DEMO' : 'Cảnh báo Telegram',
     icon: Icons.send_outlined,
@@ -674,6 +468,7 @@ class _DashboardState extends State<Dashboard> {
         : const <String, dynamic>{};
     final data = demoMode
         ? <String, dynamic>{
+            ...?demo['metricsV2'] as Json?,
             'water': demo['waterLevel'],
             'mode': demo['controlMode'],
             'pump': demo['pumpState'],
@@ -726,7 +521,12 @@ class _DashboardState extends State<Dashboard> {
                   : (choice) => changeSource(choice.single),
             ),
           ),
-          liveCard(data),
+          LevelCard(
+            data: data,
+            demoMode: demoMode,
+            status: status,
+            onLogin: api == null ? configure : null,
+          ),
           Panel(
             title: 'Biểu đồ mực nước',
             icon: Icons.show_chart,
@@ -760,10 +560,9 @@ class _DashboardState extends State<Dashboard> {
                   showLegend: false,
                   fill: true,
                   references: {
-                    70: flood,
+                    100: warning,
                     if (pair['pumpOnThreshold'] is num &&
-                        strategy == 'HYSTERESIS' &&
-                        pair['pumpOnThreshold'] != 70)
+                        strategy == 'HYSTERESIS')
                       (pair['pumpOnThreshold'] as num).toDouble(): warning,
                     if (pair['pumpOffThreshold'] is num &&
                         strategy == 'HYSTERESIS')
@@ -858,7 +657,7 @@ class _DashboardState extends State<Dashboard> {
             'MANUAL' => 'Điều chỉnh thủ công',
             _ => 'Controller tạm dừng',
           };
-    final water = waterDraft ?? (data['water'] as num?)?.toDouble();
+    final water = waterDraft ?? (data['waterHeightCm'] as num?)?.toDouble();
     final rain = rainDraft ?? (demo['rainPercent'] as num?)?.toDouble() ?? 0;
     Widget level(
       String label,
@@ -873,9 +672,9 @@ class _DashboardState extends State<Dashboard> {
         ),
         Expanded(
           child: Slider(
-            value: (value ?? 0).clamp(0, 100),
-            max: 100,
-            divisions: 100,
+            value: (value ?? 0).clamp(0, label.contains('cm') ? 125 : 100).toDouble(),
+            max: label.contains('cm') ? 125 : 100,
+            divisions: label.contains('cm') ? 125 : 100,
             onChanged: draft,
             onChangeEnd: save,
             label: value?.round().toString(),
@@ -884,7 +683,7 @@ class _DashboardState extends State<Dashboard> {
         SizedBox(
           width: 40,
           child: Text(
-            value == null ? '—' : '${value.round()}%',
+            value == null ? '—' : '${value.round()}${label.contains('cm') ? '' : '%'}',
             textAlign: TextAlign.right,
           ),
         ),
@@ -910,10 +709,10 @@ class _DashboardState extends State<Dashboard> {
               child: Text(note, style: const TextStyle(fontSize: 11)),
             ),
           level(
-            'Mực nước',
+            'Từ đáy (cm)',
             water,
             edit ? (v) => setState(() => waterDraft = v) : null,
-            edit ? (v) => changeEnvironment('SET_WATER_LEVEL', v) : null,
+            edit ? (v) => changeEnvironment('SET_HEIGHT_CM', v) : null,
           ),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1119,7 +918,7 @@ class _ThresholdPanelState extends State<ThresholdPanel> {
   String? error;
   Future<void> apply(int a, int b) async {
     if (!validPair(a, b)) {
-      setState(() => error = 'Cần 0 ≤ Tắt < Bật ≤ 100.');
+      setState(() => error = 'Tắt ≥25%, bật ≤90%, cách nhau ≥10 điểm %.');
       return;
     }
     final accepted = await widget.save(a, b);
@@ -1438,4 +1237,253 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     ),
   );
+}
+
+class LevelCard extends StatelessWidget {
+  const LevelCard({
+    super.key,
+    required this.data,
+    required this.demoMode,
+    required this.status,
+    this.onLogin,
+  });
+
+  final Json data;
+  final bool demoMode;
+  final String status;
+  final VoidCallback? onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    final water = data['water'] as num?;
+    final physical = data['schemaVersion'] == 2;
+    final h = data['waterHeightCm'] as num?;
+    final measured = h != null && data['sensorStatus'] == 'OK';
+    num liters(num cm) => 14.4*cm.clamp(0,60) + 818.1*(cm-60).clamp(0,286);
+    final estimate = measured
+        ? '${liters(h-2).floor()}–${liters(h+2).ceil()} L · ±2 cm'
+        : '${(data["waterVolumeLiters"] as num?)?.round() ?? "—"} L';
+    final (label, color, symbol) = physical ? switch (data['floodState']) {
+      'SENSOR_FAULT' => ('Lỗi cảm biến', flood, Icons.sensors_off),
+      'DANGEROUS_FLOOD' => ('Ngập nguy hiểm', flood, Icons.warning_amber_rounded),
+      'FLOOR_FLOODED' => ('Ngập sàn', flood, Icons.warning_amber_rounded),
+      _ when data['dangerLatched'] == true => ('Ngập nguy hiểm', flood, Icons.warning_amber_rounded),
+      _ when data['floorWet'] == true => ('Đầu báo sàn ướt', flood, Icons.water_drop),
+      'SUMP_FULL' => ('Hố thu đầy', warning, Icons.warning_amber_rounded),
+      'DRY' => ('Hố khô', normal, Icons.verified_user_outlined),
+      _ => ('Nước trong hố', normal, Icons.water_drop_outlined),
+    } : switch (water) {
+      null => ('Chờ dữ liệu', Colors.blueGrey, Icons.sensors_off),
+      >= 70 => ('Cảnh báo ngập', flood, Icons.warning_amber_rounded),
+      > 40 => ('Mực nước cao', warning, Icons.warning_amber_rounded),
+      _ => ('An toàn', normal, Icons.verified_user_outlined),
+    };
+    final props = [
+      (
+        Icons.water_drop_outlined,
+        'Mưa',
+        data['rain'] == null
+            ? '—'
+            : data['rain'] == true
+            ? 'Có'
+            : 'Không',
+      ),
+      (
+        Icons.settings_input_component_outlined,
+        'Relay bơm',
+        data['pump'] == null
+            ? '—'
+            : data['pump'] == true
+            ? 'Bật'
+            : 'Tắt',
+      ),
+      (
+        Icons.tune,
+        'Chế độ',
+        data['mode'] == null
+            ? '—'
+            : data['mode'] == 'AUTO'
+            ? 'Auto'
+            : 'Thủ công',
+      ),
+      (
+        Icons.layers_outlined,
+        'Chiến lược',
+        switch (data['autoStrategy']) {
+          'DRAIN' => 'Auto Drain',
+          'HYSTERESIS' => 'Hysteresis',
+          _ => '—',
+        },
+      ),
+    ];
+    return Panel(
+      title: demoMode ? 'Giám sát DEMO' : 'Giám sát LIVE',
+      trailing: demoMode
+          ? Text(
+              water == null ? 'Chờ phiên chung' : 'Phiên chung',
+              style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+            )
+          : water == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.schedule, size: 15, color: Colors.blueGrey),
+                const SizedBox(width: 4),
+                Text(
+                  viTime(data['receivedAt']),
+                  semanticsLabel:
+                      'Cập nhật ${viTime(data['receivedAt'])} giờ Việt Nam',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xff4d6072),
+                  ),
+                ),
+              ],
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.water_drop_outlined, color: inkBlue, size: 26),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  percent(water),
+                  style: const TextStyle(
+                    color: inkBlue,
+                    fontSize: 36,
+                    height: 1,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 23,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                color: const Color(0xffcbd7e8),
+              ),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(symbol, size: 15, color: color),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (physical) ...[
+            const SizedBox(height: 8),
+            Text('Độ đầy hố thu · Từ đáy ${(data["waterHeightCm"] as num?)?.toStringAsFixed(1) ?? "—"} cm'
+                ' · Ngập sàn ${(data["basementFloodDepthCm"] as num?)?.toStringAsFixed(1) ?? "—"} cm'),
+            Text('$estimate · ${data["sensorStatus"]} · ${data["pumpSafetyStatus"]}'),
+            if (measured && (h-60).abs()<=2) const Text('Chưa chắc tràn sàn trong vùng sai số'),
+            if (data['floorWet'] is bool)
+              Text(data['floorWet'] ? 'Tiếp điểm sàn ướt' : 'Tiếp điểm sàn khô'),
+            if (data['highWet']==true) const Text('Phao cao tác động'),
+            if (data['dangerLatched']==true) const Text('Giữ cảnh báo nguy hiểm', style: TextStyle(color: Colors.red)),
+          ],
+          if(water!=null) Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: LinearProgressIndicator(
+              value: (water / 100).clamp(0.0, 1.0),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(8),
+              color: inkBlue,
+              backgroundColor: const Color(0xffd6e1ef),
+            ),
+          ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final columns =
+                  box.maxWidth / MediaQuery.textScalerOf(context).scale(1) >=
+                      270
+                  ? 4
+                  : 2;
+              final width = (box.maxWidth - (columns - 1) * 5) / columns;
+              return Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  for (final (icon, name, value) in props)
+                    SizedBox(
+                      width: width,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xffeef4fc),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(icon, size: 15, color: inkBlue),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    style: const TextStyle(
+                                      fontSize: 9,
+                                      height: 1.12,
+                                    ),
+                                  ),
+                                  Text(
+                                    value,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (water == null && !physical)
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(status, style: Theme.of(context).textTheme.bodySmall),
+            ),
+          if (onLogin != null)
+            TextButton(onPressed: onLogin, child: const Text('Đăng nhập')),
+        ],
+      ),
+    );
+  }
 }

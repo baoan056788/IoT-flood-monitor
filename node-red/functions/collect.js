@@ -15,10 +15,12 @@ if (!p || !validKey(dev, p)) {
   return notice ? [[notice]] : null;
 }
 
+const metrics = decodeMeasurement(p);
+if (metrics) Object.assign(p, metrics);
 const valid =
   p.id === id &&
   Number.isInteger(p.seq) && p.seq >= 0 &&
-  typeof p.water === "number" && Number.isFinite(p.water) && p.water >= 0 && p.water <= 100 &&
+  metrics &&
   typeof p.rain === "boolean" &&
   typeof p.pump === "boolean" &&
   (p.mode === "AUTO" || p.mode === "MANUAL") &&
@@ -40,16 +42,16 @@ dev.thresholds = thresholds;
 dev.autoStrategy = p.autoStrategy ?? null;
 dev.mode = p.mode; // Control service dùng để chặn lệnh khi đang AUTO
 save(all);
-node.status({ fill: "blue", shape: "dot", text: `${id} ${p.water}% ${p.pump ? "ON" : "OFF"} ${p.mode}` });
+node.status({ fill: "blue", shape: "dot", text: `${id} ${p.water == null ? p.sensorStatus : p.water+"%"} ${p.pump ? "ON" : "OFF"} ${p.mode}` });
 const live = dev.online && now - dev.lastSeen < KEEPALIVE_TIMEOUT_MS && dev.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw);
 if (live) global.get("history")?.collect(id, now, dev.notificationSession, p);
 return [[out(`${base}/app/telemetry`, {
-  seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
+  ...metrics, seq: p.seq, water: p.water, rain: p.rain, pump: p.pump, mode: p.mode,
   rssi: p.rssi, uptime: p.uptime, receivedAt: iso(now),
   ...(thresholds ? { thresholds } : {}),
   ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
 })], live ? [{payload:{
   source:"LIVE", deviceId:id, session:dev.notificationSession,
-  seq:p.seq, water:p.water, rain:p.rain, pump:p.pump, mode:p.mode,
+  ...metrics, seq:p.seq, water:p.water, rain:p.rain, pump:p.pump, mode:p.mode,
   autoStrategy:p.autoStrategy ?? null, receivedAt:iso(now),
 }}] : null];

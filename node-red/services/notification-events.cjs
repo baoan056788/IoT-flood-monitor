@@ -1,6 +1,6 @@
 // Bơm và trạng thái khô phải ổn định trước khi báo.
 function createTransitions(debounceMs=600) {
-  let flood=false;
+  let contact=false, high=false, flood=false, full=false, danger=false, fault=false, overload=false, previousPump=false;
   const stable=new Map(),candidates=new Map();
   const changed=(key,value,at)=>{
     if(!stable.has(key)){stable.set(key,value);return false;}
@@ -16,6 +16,34 @@ function createTransitions(debounceMs=600) {
     observe(p,at,{baseline=false}={}){
       // E01/E05 dùng cờ ngập. E02/E03 theo cạnh bơm, E04 khi nước về đúng 0%.
       const events=[];
+      if(p.schemaVersion===2) {
+        if(!p.sensorValid && !fault) events.push('SENSOR_FAULT');
+        fault=!p.sensorValid;
+        if(p.floorWet && !contact) events.push('CONTACT_WET');
+        if(p.highWet && !high && fault) events.push('HIGH_BACKUP');
+        contact=!!p.floorWet;
+        high=!!p.highWet;
+        if(p.dangerLatched && !danger) { events.push('DANGER'); danger=true; }
+        if(!fault) {
+          const h=p.waterHeightCm;
+          if(h>=60 && !full) events.push('SUMP_FULL');
+          if(h>60 && !flood) events.push('CẢNH BÁO NGẬP');
+          if(h<=60 && flood && !contact) events.push('FLOOR_CLEAR');
+          if(h>=90 && !danger) events.push('DANGER');
+          if(h<=12.001 && previousPump && !p.pump) events.push('RESIDUAL');
+          if(h>=60) full=true;
+          if(h<57) full=false;
+          if(h>=90) danger=true;
+          if(h<87) danger=false;
+          flood=h>60 || (flood && contact);
+        }
+        if(!overload && p.pumpSafetyStatus==='INFLOW_EXCEEDS_PUMP') events.push('OVERLOAD');
+        if(!overload && p.pumpSafetyStatus==='RISING_WITH_RELAY') events.push('RISING');
+        overload=['INFLOW_EXCEEDS_PUMP','RISING_WITH_RELAY'].includes(p.pumpSafetyStatus);
+        previousPump=p.pump;
+        if(changed('pump',p.pump,at)) events.push(p.pump?'Bơm BẬT':'Bơm TẮT');
+        return baseline?[]:events;
+      }
       if(p.water>=70&&!flood){flood=true;events.push('CẢNH BÁO NGẬP');}
       else if(flood&&p.water<=40){flood=false;events.push('Mực nước đã về vùng an toàn');}
       if(changed('pump',p.pump,at))events.push(p.pump?'Bơm BẬT':'Bơm TẮT');
@@ -77,7 +105,7 @@ function createEventService({configured=false,deviceId='esp32-01',deliver,now=Da
   return {
     observe(p){
       const at=now(),received=Date.parse(p?.receivedAt);
-      if(!p||p.source!=='LIVE'||p.deviceId!==deviceId||!p.session||!Number.isFinite(received)||at-received<0||at-received>=10000||!Number.isInteger(p.seq)||!Number.isFinite(p.water)||p.water<0||p.water>100||typeof p.pump!=='boolean'||!['AUTO','MANUAL'].includes(p.mode))return [];
+      if(!p||p.source!=='LIVE'||p.deviceId!==deviceId||!p.session||!Number.isFinite(received)||at-received<0||at-received>=10000||!Number.isInteger(p.seq)||(!(p.schemaVersion===2&&p.sensorValid===false&&p.water===null)&&(!Number.isFinite(p.water)||p.water<0||p.water>100))||typeof p.pump!=='boolean'||!['AUTO','MANUAL'].includes(p.mode))return [];
       // Đổi phiên đặt lại seq, vẫn giữ trạng thái để chống trùng.
       if(session!==p.session){session=p.session;lastSeq=-1;transitions.clearCandidates();}
       if(p.seq<=lastSeq)return [];lastSeq=p.seq;

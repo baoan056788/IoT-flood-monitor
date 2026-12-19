@@ -678,7 +678,7 @@ class _HistoryViewState extends State<HistoryView> {
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
         children: [
           Panel(
-            title: 'Thống kê tổng quan',
+            title: value == null ? 'Thống kê tổng quan' : value['schemaVersion'] == 2 ? 'V2 · % hố thu' : 'V1 · % cũ',
             icon: Icons.calendar_today_outlined,
             trailing: PeriodPicker(period, (v) {
               period = v;
@@ -821,7 +821,7 @@ class _HistoryViewState extends State<HistoryView> {
                               ),
                               Text('${viTime(item['at'])} (UTC+7)'),
                               if (item['water'] != null)
-                                Text('Mực nước ${percent(item['water'])}'),
+                                Text('V${item['details']?['schemaVersion'] ?? 1} · ${percent(item['water'])}'),
                               for (final entry
                                   in (item['details'] as Json? ?? {}).entries)
                                 Text('${entry.key}  ${entry.value}'),

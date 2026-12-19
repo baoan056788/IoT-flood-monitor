@@ -42,7 +42,7 @@ export function liveEnvironment({ secret, now, online, liveFresh = online }) {
     submit(body) {
       expire();
       const { reqId, cmd, value } = body ?? {};
-      const check = { SET_WATER_LEVEL: percent, SET_RAIN: boolean, SET_MODE: v => modes.includes(v) };
+      const check = { SET_HEIGHT_CM: v => Number.isInteger(v) && v>=0 && v<=125, SET_WATER_LEVEL: percent, SET_RAIN: boolean, SET_MODE: v => modes.includes(v) };
       if (!idPattern.test(reqId ?? '') || typeof reqId !== 'string' ||
           !Object.hasOwn(check, cmd) || !check[cmd](value) || Object.keys(body).length !== 3) {
         return [400, { error: 'BAD_COMMAND' }];
@@ -50,7 +50,7 @@ export function liveEnvironment({ secret, now, online, liveFresh = online }) {
       const old = operations.get(reqId);
       if (old) return old.cmd === cmd && old.value === value
         ? [200, { status: old.status, observed: old.observed }] : [409, { error: 'DUPLICATE' }];
-      if (!connected() || !agent.ready || !liveFresh() || (cmd !== 'SET_WATER_LEVEL' && !agent.switches)) {
+      if (!connected() || !agent.ready || !liveFresh() || (!['SET_HEIGHT_CM','SET_WATER_LEVEL'].includes(cmd) && !agent.switches)) {
         return [409, { error: 'CONTROLLER_UNAVAILABLE' }];
       }
       if (now() - lastSubmit < 750 ||
@@ -77,13 +77,17 @@ export function liveEnvironment({ secret, now, online, liveFresh = online }) {
       const op = operations.get(result?.reqId);
       if (op?.agent === id && op.status === 'RUNNING') {
         const observed = result.observed;
-        const confirmed = op.cmd === 'SET_WATER_LEVEL'
-          ? Number.isInteger(observed?.adc) && observed.adc >= 0 && observed.adc <= 4095 &&
-            Math.abs(observed.adc * 100 / 4095 - op.value) <= 0.25
-          : op.cmd === 'SET_RAIN' ? observed?.rain === op.value : observed?.mode === op.value;
+        const levelCommand = ['SET_HEIGHT_CM','SET_WATER_LEVEL'].includes(op.cmd);
+        const distanceConfirmed = Number.isInteger(observed?.distanceCm) && observed.distanceCm >= 25 &&
+          Math.abs(150-observed.distanceCm-(op.cmd==='SET_HEIGHT_CM'?op.value:op.value*.6)) <= .501;
+        const legacyADC = op.cmd === 'SET_WATER_LEVEL' && observed?.distanceCm === undefined &&
+          Number.isInteger(observed?.adc) && observed.adc >= 0 && observed.adc <= 4095 &&
+          Math.abs(observed.adc*100/4095-op.value) <= .25;
+        const confirmed = levelCommand ? distanceConfirmed || legacyADC :
+          op.cmd==='SET_RAIN' ? observed?.rain===op.value : observed?.mode===op.value;
         op.status = result.status === 'APPLIED' && confirmed ? 'APPLIED' : 'UNCONFIRMED';
         if (op.status === 'APPLIED') {
-          op.observed = op.cmd === 'SET_WATER_LEVEL' ? { adc: observed.adc, water: observed.adc * 100 / 4095 }
+          op.observed = levelCommand && distanceConfirmed ? {distanceCm:observed.distanceCm,waterHeightCm:150-observed.distanceCm} : op.cmd === 'SET_WATER_LEVEL' ? { adc: observed.adc, water: observed.adc * 100 / 4095 }
             : op.cmd === 'SET_RAIN' ? { rain: observed.rain } : { mode: observed.mode };
         }
       }
@@ -91,7 +95,7 @@ export function liveEnvironment({ secret, now, online, liveFresh = online }) {
       expire();
       if (state().ready) {
         for (const [reqId, candidate] of operations) {
-          if (candidate.status !== 'PENDING' || (candidate.cmd !== 'SET_WATER_LEVEL' && !agent.switches)) continue;
+          if (candidate.status !== 'PENDING' || (!['SET_HEIGHT_CM','SET_WATER_LEVEL'].includes(candidate.cmd) && !agent.switches)) continue;
           candidate.status = 'RUNNING';
           return [200, { command: { reqId, cmd: candidate.cmd, value: candidate.value,
             remainingMs: 14000 - (now() - candidate.created) } }];
@@ -109,7 +113,7 @@ export function sharedDemo({ now, nodeRedPort, record }) {
   function recordSample() {
     if (!record) return;
     recordedAt = now();
-    void record(recordedAt, session, { seq: seq++, water: sim.waterLevel,
+    void record(recordedAt, session, { seq: seq++, ...sim.metrics, water: sim.waterLevel,
       pump: sim.pumpState, rain: sim.rainEnabled, mode: sim.controlMode,
       autoStrategy: sim.autoStrategy, thresholds: { ...sim.thresholds } });
   }
@@ -159,7 +163,7 @@ export function sharedDemo({ now, nodeRedPort, record }) {
   const view = () => {
     if (activity === null) return { active: false };
     const { accumulator, ...fields } = sim;
-    return { ...fields, active: true, waterLevel: sim.waterLevel, rainPercent: sim.rainPercent };
+    return { ...fields, metricsV2: sim.metrics, active: true, waterLevel: sim.waterLevel, rainPercent: sim.rainPercent };
   };
   return {
     view,
@@ -177,7 +181,8 @@ export function sharedDemo({ now, nodeRedPort, record }) {
           } else { sim.start(value); publisher.reset(); }
         }],
         PAUSE: [boolean, () => value ? sim.pause() : sim.play()],
-        SPEED: [v => [1, 2, 4].includes(v), () => { sim.simulationSpeed = value; }],
+        SPEED: [v => [1, 2, 4, 20, 60].includes(v), () => { sim.simulationSpeed = value; }],
+        SET_HEIGHT_CM: [v => Number.isFinite(v) && v>=0 && v<=346, () => sim.setHeight(value)],
         SET_WATER_LEVEL: [percent, () => sim.setLevel(value)],
         SET_RAIN: [percent, () => sim.setRain(value)],
         SET_MODE: [v => modes.includes(v), () => { sim.controlMode = value; }],

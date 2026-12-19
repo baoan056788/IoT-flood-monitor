@@ -83,10 +83,11 @@ test("presets clear the house geometry and frame the cabinet, scale and sump", a
   createSceneDevices(room, architecture, { box, cyl, mat });
   createWaterInstrumentation(room, { append() {} });
   // Pump housing and the straight section of the discharge pipe.
-  cyl(.65,.15,4,-.48,2.8,mat("#123345")).name = "Pump base";
-  cyl(.38,.65,4,-.08,2.8,mat("#123345")).name = "Pump body";
-  cyl(.29,.5,4,.47,2.8,mat("#123345")).name = "Pump motor";
-  cyl(.13,2.77,4.8,2.83,2.8,mat("#123345")).name = "Outlet pipe";
+  cyl(.65*.22,.15*.22,4,-.54,2.8,mat("#123345")).name = "Pump base";
+  cyl(.38*.22,.65*.22,4,-.54+.4*.22,2.8,mat("#123345")).name = "Pump body";
+  cyl(.29*.22,.5*.22,4,-.54+.95*.22,2.8,mat("#123345")).name = "Pump motor";
+  cyl(.044,1.27,4,.365,2.8,mat("#123345")).name = "Riser";
+  cyl(.044,2.8,4.8,2.8,2.8,mat("#123345")).name = "Outlet pipe";
   room.updateMatrixWorld(true);
   const solids = [];
   room.traverse(o => { if (o.isMesh &&
@@ -103,12 +104,12 @@ test("presets clear the house geometry and frame the cabinet, scale and sump", a
       ["relay", [4.932, 3.227, 1.667]],
     ],
     sensor: [
-      ["100% number", scalePoint(2.9)], ["0% number", scalePoint(-.56)],
-      ["left of the 0% number", [4.4, -.56, 2.264]],
-      ["probe", [3.616, -.23, 3.24]], ["cable at the probe", [3.455, .106, 3.15]],
+      ["120 cm", scalePoint(.64)], ["0 cm", scalePoint(-.56)],
+      ["sump lip", scalePoint(.04)], ["danger", scalePoint(.34)],
+      ["probe", [3.69, .962, 3.08]], ["cable at the probe", [3.55, 1.021, 3.08]],
     ],
-    sump: [["probe", [3.53, -.23, 3.345]], ["pump", [4, -.08, 3.18]]],
-    pump: [["motor", [4, .46, 3.09]]],
+    sump: [["probe", [3.69,.962,3.08]], ["pump", [4,-.452,2.88]]],
+    pump: [["motor", [3.96,-.331,2.846]]],
     drain: [["outlet", [6.44, 4.39, 2.8]]],
     "rain-sensor": [["rain sensor", [-3, 7.738, 2.8]]],
   };
@@ -133,7 +134,7 @@ test("presets clear the house geometry and frame the cabinet, scale and sump", a
           return !(["Basement_concrete", "Terrain_soil"].includes(object.name)
             && x > 3.4 && x < 4.6 && z > 2.2 && z < 3.4 && y > -.56 && y < .09);
         });
-        const targetMesh = { probe: "Water level probe · GPIO34", "cable at the probe": "Water level signal cable" }[label];
+        const targetMesh = { probe: "SEN0627 · UART2", "cable at the probe": "Water level signal cable" }[label];
         assert.ok(!hit || hit.object.name === targetMesh,
           name + " " + label + " hidden behind " + (hit?.object.name || hit?.object.geometry.type) +
           " at " + hit?.point.toArray());
