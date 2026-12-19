@@ -5,7 +5,13 @@ const { id, base } = topicParts(msg.topic, 3);
 const all = devices();
 const dev = all[id];
 const p = parse(msg);
-const result = (body) => out(`${base}/app/control/result`, body, 1);
+const result = (body) => {
+  if (dev?.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw) &&
+      ["SET_STRATEGY", "SET_THRESHOLDS", "PUMP_ON", "PUMP_OFF"].includes(p?.cmd)) {
+    global.get("history")?.control(id, now, p.cmd, body);
+  }
+  return out(`${base}/app/control/result`, body, 1);
+};
 const reqId = p && typeof p.reqId === "string" && p.reqId ? p.reqId.slice(0, 64) : null;
 const reject = (reason) => [[result({ reqId, status: "REJECTED", reason })]];
 
@@ -31,7 +37,7 @@ const cmdId = crypto.randomUUID();
 const options = isThresholdRequest ? {
   thresholds: { pumpOnThreshold: p.thresholds.pumpOnThreshold, pumpOffThreshold: p.thresholds.pumpOffThreshold },
 } : isStrategyRequest ? { autoStrategy: p.autoStrategy } : {};
-dev.pending[cmdId] = { reqId, at: now, ...options };
+dev.pending[cmdId] = { reqId, at: now, cmd: p.cmd, ...options };
 save(all);
 node.status({ fill: "yellow", shape: "dot", text: `${id} ${p.cmd} SENT` });
 return [[

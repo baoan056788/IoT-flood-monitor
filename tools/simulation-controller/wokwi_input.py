@@ -1,10 +1,19 @@
-"""Target the existing Wokwi potentiometer through its Windows UIA range."""
+"""Target the existing Wokwi rain and mode switches only."""
 import ctypes
 from ctypes import wintypes
+import os
 import re
 import time
 
-TITLE = re.compile(r"^Wokwi Simulator - wokwi-cloud - Visual Studio Code$")
+WORKSPACE = os.environ.get("IOT_LOCAL_WOKWI_LABEL", "wokwi-cloud")
+TITLE = re.compile(r"^Wokwi Simulator - " + re.escape(WORKSPACE) + r" - Visual Studio Code$")
+SWITCH_PARTS = ("rain1", "mode1")
+
+try:
+    from _ctypes import COMError
+except ImportError:
+    COMError = OSError
+UI_ERRORS = (OSError, COMError, ImportError)
 
 class TargetUnavailable(RuntimeError):
     pass
@@ -31,12 +40,16 @@ def window_handle():
 
     user.EnumWindows(visit, 0)
     if len(found) != 1:
-        raise TargetUnavailable("Open one Wokwi Simulator tab in the wokwi-cloud workspace.")
+        raise TargetUnavailable(f"Open one Wokwi Simulator tab in the {WORKSPACE} workspace.")
     return found[0]
 
 
-class WokwiPotentiometer:
-    def __init__(self):
+class WokwiSwitches:
+    def __init__(self, send):
+        self.send = send
+        self.uia = None
+
+    def _connect(self):
         from comtypes.client import CreateObject, GetModule
         GetModule("UIAutomationCore.dll")
         from comtypes.gen import UIAutomationClient as api
@@ -46,35 +59,45 @@ class WokwiPotentiometer:
         self.uia.ConnectionTimeout = 850
         self.uia.TransactionTimeout = 1100
 
-    def _range(self, handle):
+    def _simulator(self, handle):
         a, u = self.api, self.uia
-        owner = u.ElementFromHandle(handle)
-        sliders = owner.FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(
-            a.UIA_ControlTypePropertyId, a.UIA_SliderControlTypeId))
-        result = []
-        for i in range(sliders.Length):
-            el = sliders.GetElement(i)
-            if not el.CurrentIsEnabled or el.CurrentIsOffscreen:
+        documents = u.ElementFromHandle(handle).FindAll(
+            a.TreeScope_Descendants, u.CreatePropertyCondition(a.UIA_NamePropertyId, "Wokwi Embedded"))
+        if documents.Length != 1 or documents.GetElement(0).CurrentControlType != a.UIA_DocumentControlTypeId:
+            raise TargetUnavailable("Expected one Wokwi simulator document.")
+        return documents.GetElement(0)
+
+    def switches(self):
+        if self.uia is None:
+            self._connect()
+        handle = window_handle()
+        a, u = self.api, self.uia
+        nodes = self._simulator(handle).FindAll(a.TreeScope_Descendants, u.CreatePropertyCondition(
+            a.UIA_ControlTypePropertyId, a.UIA_CheckBoxControlTypeId))
+        patterns = {}
+        for i in range(nodes.Length):
+            element = nodes.GetElement(i)
+            part = u.RawViewWalker.GetParentElement(element)
+            part_id = part.CurrentAutomationId if part else None
+            if part_id not in SWITCH_PARTS:
                 continue
-            pattern = el.GetCurrentPattern(a.UIA_RangeValuePatternId)
-            if pattern:
-                rv = pattern.QueryInterface(a.IUIAutomationRangeValuePattern)
-                if rv.CurrentMinimum == 0 and rv.CurrentMaximum == 1023 and not rv.CurrentIsReadOnly:
-                    result.append(rv)
-        if len(result) != 1:
-            raise TargetUnavailable(f"Expected one visible writable Wokwi slider with range 0–1023; found {len(result)}.")
-        return result[0]
+            if part_id in patterns:
+                raise TargetUnavailable(f"Duplicate Wokwi slide switch {part_id}.")
+            if not element.CurrentIsEnabled or element.CurrentIsOffscreen:
+                raise TargetUnavailable(f"Wokwi slide switch {part_id} unavailable.")
+            pattern = element.GetCurrentPattern(a.UIA_TogglePatternId)
+            if not pattern:
+                raise TargetUnavailable(f"Wokwi slide switch {part_id} has no toggle pattern.")
+            patterns[part_id] = pattern.QueryInterface(a.IUIAutomationTogglePattern)
+        if len(patterns) != len(SWITCH_PARTS):
+            raise TargetUnavailable("Expected one Wokwi switch for each of rain1 and mode1.")
+        return handle, tuple(patterns[part_id] for part_id in SWITCH_PARTS)
 
-    def get(self):
-        self.handle = window_handle()
-        self.slider = self._range(self.handle)
-        return round(self.slider.CurrentValue)
-
-    def set(self, value, expected, may_write):
-        if window_handle() != self.handle or round(self.slider.CurrentValue) != expected:
-            raise TargetUnavailable("Potentiometer changed while preparing the write.")
-        if not may_write():
-            raise TargetUnavailable("Serial or desired operating state changed before the write.")
+    def toggle(self, index, expected, may_write):
+        handle, switches = self.switches()
+        switch = switches[index]
+        if switch.CurrentToggleState != int(expected) or window_handle() != handle or not may_write():
+            raise TargetUnavailable("Wokwi switch or Serial state changed before the write.")
         sent = time.monotonic()
-        self.slider.SetValue(value)
+        switch.Toggle()
         return sent

@@ -26,3 +26,6 @@ web/qa/** -whitespace
 
 deploy/final-11/** text eol=lf
 node-red/cloud/** text eol=lf
+
+*.wasm binary
+*.cmd text eol=crlf

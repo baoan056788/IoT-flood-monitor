@@ -1,9 +1,9 @@
 export const DEFAULT_THRESHOLDS = Object.freeze({ pumpOnThreshold: 70, pumpOffThreshold: 40 });
-export const THRESHOLDS_STORAGE_KEY = "iot-flood-monitor.demo.thresholds";
+export const THRESHOLDS_STORAGE_KEY = "iot-flood-monitor.demo.v2.thresholds";
 
 export function validThresholds(pair) {
   return Boolean(pair && Number.isInteger(pair.pumpOffThreshold) && Number.isInteger(pair.pumpOnThreshold)
-    && 0 <= pair.pumpOffThreshold && pair.pumpOffThreshold < pair.pumpOnThreshold && pair.pumpOnThreshold <= 100);
+    && 25 <= pair.pumpOffThreshold && pair.pumpOnThreshold - pair.pumpOffThreshold >= 10 && pair.pumpOnThreshold <= 90);
 }
 
 export function sameThresholds(a, b) {

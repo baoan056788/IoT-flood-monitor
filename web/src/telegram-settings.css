@@ -11,16 +11,8 @@
   margin: 9px 0;
   font-weight: 600;
 }
-.telegram-settings .telegram-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin: 8px 0;
-}
-.telegram-settings details {
-  font-size: 12px;
-  overflow-wrap: anywhere;
+.telegram-settings :is([data-message], [data-delivery]):empty {
+  margin: 0;
 }
 
 .telegram-settings .telegram-switch input {

@@ -21,18 +21,18 @@ export const CHECKPOINTS = [
 const DRAIN_CHECKPOINTS = [
   ["rain", "Mưa bắt đầu", "rain", s => s.rainEnabled],
   ["water", "Nước vào hố thu", "sensor", s => s.waterLevel > 0],
-  ["pump", "Có nước · AUTO DRAIN bật bơm", "pump", s => s.pumpState && s.pumpOutflow > 0],
-  ["warning", "Cảnh báo nước cao", "basement", s => s.waterLevel > 40],
-  ["flood", "Ngập ≥70% · bơm vẫn chạy", "recovery", s => s.waterLevel >= 70],
-  ["peak", "Ngập 100% · có nước tràn dư", "basement", s => s.waterLevel === 100 && s.overflowRate > 0],
+  ["pump", "18 cm · AUTO DRAIN bật bơm", "pump", s => s.pumpState && s.pumpOutflow > 0],
+  ["warning", "Hố thu gần đầy", "basement", s => s.waterLevel >= 90],
+  ["flood", "Tràn sàn · bơm vẫn chạy", "recovery", s => s.waterHeightCm > 60],
+  ["peak", "Ngập sàn 1 cm", "basement", s => s.waterHeightCm >= 61],
   ["drain", "Tạnh mưa · bơm tiếp tục thoát nước", "drain", s => s.stage === 3 && s.pumpState],
   ["receding", "Nước đang rút", "recovery", s => s.stage === 3 && s.waterLevel <= 60 && s.levelTrend < 0],
-  ["off", "Khô 0% · bơm tắt", "overview", s => s.stage === 4],
+  ["off", "Còn 12 cm · bơm tắt", "overview", s => s.stage === 4],
 ];
 const BASIC_DRAIN_CHECKPOINTS = DRAIN_CHECKPOINTS.filter(([id]) => ["rain", "water", "pump", "drain", "off"].includes(id));
 
-function waterBand(level) {
-  return level >= 100 ? 4 : level >= 70 ? 3 : level > 40 ? 2 : level >= 1 ? 1 : 0;
+function waterBand({waterHeightCm:h}) {
+  return h >= 90 ? 4 : h > 60 ? 3 : h >= 54 ? 2 : h > 0 ? 1 : 0;
 }
 
 const freeEvents = [
@@ -40,9 +40,9 @@ const freeEvents = [
   ["sensor", (s, prev) => !prev.wet && s.waterLevel > 0],
   ["pump", (s, prev) => s.pumpState !== prev.pumpState &&
     (s.controlMode === "MANUAL" || s.waterLevel >= 1 || (s.pumpState && !prev.wet))],
-  ["basement", (s, prev) => prev.band < 2 && waterBand(s.waterLevel) === 2],
-  ["recovery", (s, prev) => prev.band < 3 && waterBand(s.waterLevel) === 3],
-  ["basement", (s, prev) => prev.band < 4 && waterBand(s.waterLevel) === 4],
+  ["basement", (s, prev) => prev.band < 2 && waterBand(s) === 2],
+  ["recovery", (s, prev) => prev.band < 3 && waterBand(s) === 3],
+  ["basement", (s, prev) => prev.band < 4 && waterBand(s) === 4],
   ["drain", (s, prev) => !s.rainEnabled && prev.rainEnabled],
   ["recovery", (s, prev) => !s.rainEnabled && !prev.draining && s.levelTrend < -0.01],
   ["overview", (s, prev) => s.waterLevel === 0 && prev.band > 0 && !s.rainEnabled],
@@ -83,7 +83,7 @@ export class DemoDirector {
         }
       }
       this.previous = {
-        band: waterBand(s.waterLevel),
+        band: waterBand(s),
         wet: s.waterLevel > 0 || (s.rainEnabled && this.previous?.wet),
         rainEnabled: s.rainEnabled,
         pumpState: s.pumpState,

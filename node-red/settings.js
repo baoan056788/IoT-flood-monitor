@@ -5,6 +5,7 @@ const path = require("path");
 // Nạp node-red/.env (dạng KEY=VALUE) vào biến môi trường.
 // Biến đã đặt sẵn trong shell được ưu tiên hơn giá trị trong file.
 (function loadEnv() {
+  if (process.env.IOT_LOCAL_DEMO === "1") return;
   const file = path.join(__dirname, ".env");
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
@@ -20,7 +21,7 @@ const defaults = {
   DEVICE_ID: "esp32-01",
   // Trùng DEVICE_PASSWD trong include/secrets.example.h để demo chạy ngay sau khi clone.
   // Đây là mật khẩu công khai; đổi ở cả hai nơi nếu muốn riêng.
-  DEVICE_PASSWD: "flood-demo-2026",
+  DEVICE_PASSWD: "public-local-qa-fixture",
   KEEPALIVE_TIMEOUT_MS: "30000",
   CONTROL_ACK_TIMEOUT_MS: "5000",
 };
@@ -33,19 +34,61 @@ const notificationSettings = require("./services/telegram-settings.cjs").createT
   enabled: process.env.TELEGRAM_ENABLED === "true",
   demoEnabled: process.env.TELEGRAM_DEMO_ENABLED === "true",
 });
+let history;
+if (process.env.IOT_HISTORY_DB) {
+  try {
+    const db = require("./services/history.cjs").historyStore(process.env.IOT_HISTORY_DB);
+    let lastErrorAt = 0;
+    history = Object.fromEntries(["collect", "alert", "connection", "control", "telegram"].map(name => [
+      name, (...args) => {
+        try { db[name](...args); }
+        catch {
+          if (Date.now() - lastErrorAt >= 60000) {
+            lastErrorAt = Date.now();
+            console.error("LIVE history write failed");
+          }
+        }
+      },
+    ]));
+  } catch {
+    console.error("LIVE history database unavailable");
+  }
+}
 const telegram = require("./services/telegram.cjs").createTelegramService({
   store: notificationSettings,
   token: process.env.TELEGRAM_BOT_TOKEN || "",
   chatId: process.env.TELEGRAM_CHAT_ID || "",
   username: process.env.TELEGRAM_BOT_USERNAME || "",
   deviceId: process.env.DEVICE_ID,
+  onEvents: history?.alert,
+  onAccepted: history?.telegram,
 });
 const notificationApi = require("./services/telegram-api.cjs").createTelegramApi({
   store: notificationSettings, telegram, port: Number(process.env.NODE_RED_PORT) || 1880,
 });
 
+function loadEditorAuth(file) {
+  const users = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!Array.isArray(users) || !users.some(user => user?.permissions === "*")) {
+    throw new Error("Editor accounts must include an administrator");
+  }
+  const names = new Set();
+  for (const user of users) {
+    if (!user || !/^[a-zA-Z0-9_.@-]{1,64}$/.test(user.username ?? "") ||
+        !/^\$2[aby]\$(?:0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}$/.test(user.password ?? "") ||
+        !["read", "*"].includes(user.permissions) || names.has(user.username)) {
+      throw new Error("Invalid or duplicate Editor account");
+    }
+    names.add(user.username);
+  }
+  return { type: "credentials", users };
+}
+
 module.exports = {
-  functionGlobalContext: { telegram },
+  ...(process.env.NODE_RED_EDITOR_USERS_FILE ? {
+    adminAuth: loadEditorAuth(process.env.NODE_RED_EDITOR_USERS_FILE),
+  } : {}),
+  functionGlobalContext: { telegram, history },
   httpAdminMiddleware(req, res, next) {
     if (String(req.url).startsWith("/api/notifications/")) return notificationApi(req, res, next);
     if (req.method === "GET" && req.path === "/qa/telegram-status") {

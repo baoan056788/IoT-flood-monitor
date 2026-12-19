@@ -1,3 +1,4 @@
+import {decodeMeasurement} from "./measurement-contract.js";
 import mqtt from "mqtt";
 import { sameThresholds, validThresholds } from "./hysteresis.js";
 
@@ -40,15 +41,16 @@ const shortText = (s) => typeof s === "string" && s.length > 0 && s.length <= 64
 export function parseTelemetry(payload) {
   const p = json(payload);
   if (!p) return null;
+  const metrics = decodeMeasurement(p);
   const ok = Number.isInteger(p.seq) && p.seq >= 0 &&
-    typeof p.water === "number" && Number.isFinite(p.water) && p.water >= 0 && p.water <= 100 &&
+    metrics &&
     typeof p.rain === "boolean" && typeof p.pump === "boolean" && isMode(p.mode) &&
     (p.autoStrategy === undefined || STRATEGIES.includes(p.autoStrategy)) &&
     (p.thresholds === undefined || validThresholds(p.thresholds)) &&
     Number.isInteger(p.rssi) && Number.isInteger(p.uptime) && p.uptime >= 0 && isIso(p.receivedAt);
   if (!ok) return null;
   const { seq, water, rain, pump, mode, rssi, uptime, receivedAt } = p;
-  return { seq, water, rain, pump, mode, rssi, uptime, receivedAt,
+  return { seq, water, ...metrics, rain, pump, mode, rssi, uptime, receivedAt,
     ...(p.autoStrategy !== undefined ? { autoStrategy: p.autoStrategy } : {}),
     ...(p.thresholds !== undefined ? { thresholds: thresholdFields(p.thresholds) } : {}) };
 }
@@ -197,7 +199,7 @@ export class LiveAdapter {
         if (!this.thresholdSyncBlocked && !["PENDING", "SENT"].includes(status)) {
           this.confirmedThresholds = parsed.thresholds ?? null;
         }
-        this.history.push({ time: at / 1000, level: parsed.water });
+        if (parsed.water != null) this.history.push({ time: at / 1000, level: parsed.water });
         if (this.history.length > 600) this.history.shift();
       }
     });
@@ -247,16 +249,18 @@ export class LiveAdapter {
   snapshot(animationSeconds = 0) {
     const t = this.telemetry(APP.telemetry).value;
     const st = this.telemetry(APP.status).value;
+    const online = st?.auth === "PASS" && st.online;
     return {
+      ...(online && t?.schemaVersion === 2 ? t : {}),
       source: "LIVE", simulationStatus: "live",
       controlMode: t?.mode ?? null,
       autoStrategy: t?.autoStrategy ?? null,
       thresholds: this.confirmedThresholds,
       waterLevel: t?.water ?? null,
-      rainEnabled: t?.rain ?? null,
+      rainEnabled: online ? t?.rain ?? null : null,
       pumpState: t?.pump ?? null,
       // ONLINE chỉ khi Node-RED còn phát status và báo thiết bị đã PASS + còn keepalive.
-      systemStatus: st ? (st.auth === "PASS" && st.online ? "ONLINE" : "OFFLINE") : null,
+      systemStatus: st ? (online ? "ONLINE" : "OFFLINE") : null,
       auth: st?.auth ?? null,
       pumpOutflow: null, // không có cảm biến lưu lượng
       // Hiệu ứng bơm chỉ minh họa. Telemetry vẫn là nguồn duy nhất của mực nước LIVE.

@@ -1,30 +1,50 @@
 #pragma once
-
+#include "measurement.h"
 enum class AutoStrategy { HYSTERESIS, DRAIN };
-struct HysteresisThresholds {
-    int pumpOnThreshold;
-    int pumpOffThreshold;
+struct HysteresisThresholds { int pumpOnThreshold, pumpOffThreshold; };
+constexpr HysteresisThresholds DEFAULT_THRESHOLDS{70, 40};
+inline bool validThresholds(HysteresisThresholds t) {
+    return t.pumpOffThreshold >= 25 && t.pumpOnThreshold <= 90 &&
+           t.pumpOnThreshold - t.pumpOffThreshold >= 10;
+}
+inline const char* strategyName(AutoStrategy s) {
+    return s == AutoStrategy::DRAIN ? "DRAIN" : "HYSTERESIS";
+}
+struct Decision { bool on; const char *status; };
+inline Decision decide(const Measurement& m, bool lowOK, bool highWet, bool previous,
+                       bool manual, bool command, AutoStrategy strategy,
+                       HysteresisThresholds t = DEFAULT_THRESHOLDS) {
+    if (!lowOK) return {false, highWet || m.height > 11 ? "FLOAT_CONFLICT" : "LOW_STOP"};
+    if (!m.valid()) {
+        // Independent float fallback only for AUTO. Manual OFF always wins.
+        return highWet && !manual ? Decision{true,"FLOAT_BACKUP"} : Decision{false,"SENSOR_LOCK"};
+    }
+    if (m.height < 5 || (highWet && m.height < 55) || (!highWet && m.height > 61))
+        return {false,"FLOAT_CONFLICT"};
+    if (m.height <= 12) return {false,"LOW_STOP"};
+    if (manual) return {command,"READY"};
+    if (highWet) return {true,"HIGH_FLOAT"};
+    if (strategy == AutoStrategy::DRAIN) return {previous || m.height >= 18, "READY"};
+    if (m.height*100 >= t.pumpOnThreshold*60) return {true,"READY"};
+    if (m.height*100 <= t.pumpOffThreshold*60) return {false,"HYSTERESIS_STOP"};
+    return {previous,"READY"};
+}
+
+// Advisory only. No electrical or mechanical feedback is assumed.
+class RiseMonitor {
+    float minimum = NAN;
+    uint32_t since = 0;
+    bool warning = false;
+public:
+    bool update(bool on, float h, uint32_t now) {
+        if (!on || !isfinite(h)) {
+            minimum = NAN;
+            warning = false;
+        } else if (!isfinite(minimum) || h < minimum) {
+            minimum = h;
+            since = now;
+            warning = false;
+        } else if (now-since >= 12000 && h-minimum >= 5) warning = true;
+        return warning;
+    }
 };
-constexpr HysteresisThresholds DEFAULT_THRESHOLDS{70, 40};  // Mặc định khi NVS chưa có cặp hợp lệ.
-constexpr float FLOOD_THRESHOLD = 70.0f;  // Mốc cảnh báo cố định, độc lập ngưỡng bơm.
-constexpr float SAFE_THRESHOLD = 40.0f;
-
-// Cặp ngưỡng hợp lệ khi 0 ≤ OFF < ON ≤ 100.
-inline bool validThresholds(HysteresisThresholds value) {
-    return value.pumpOffThreshold >= 0 && value.pumpOffThreshold < value.pumpOnThreshold
-        && value.pumpOnThreshold <= 100;
-}
-
-// Chọn trạng thái GPIO26. Mưa chỉ dùng để giám sát.
-inline bool pumpOutput(int raw, float water, bool previous, bool manual, bool manualCommand,
-                       AutoStrategy strategy, HysteresisThresholds thresholds = DEFAULT_THRESHOLDS) {
-    if (manual) return manualCommand;  // MANUAL dùng lệnh bơm đã lưu.
-    if (strategy == AutoStrategy::DRAIN) return raw > 0;  // Auto Drain bật khi ADC thô dương.
-    if (water >= thresholds.pumpOnThreshold) return true;  // Chạm ngưỡng trên thì bật.
-    if (water <= thresholds.pumpOffThreshold) return false;  // Chạm ngưỡng dưới thì tắt.
-    return previous;  // Trong dải Hysteresis, giữ đầu ra trước.
-}
-
-inline const char* strategyName(AutoStrategy strategy) {
-    return strategy == AutoStrategy::DRAIN ? "DRAIN" : "HYSTERESIS";
-}

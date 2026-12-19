@@ -2,7 +2,10 @@ import { createServer, createConnection } from 'node:net';
 
 const host = '127.0.0.1';
 const listenPort = 28872;
-const sshPort = 28873;
+const sshPort = Number(process.argv[2] ?? 28873);
+if (!Number.isInteger(sshPort) || sshPort < 1 || sshPort > 65535 || sshPort === listenPort) {
+  throw new Error('Invalid SSH forward port');
+}
 const maxClients = 8;
 const clients = new Set();
 

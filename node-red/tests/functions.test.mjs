@@ -253,7 +253,7 @@ test("thresholds are validated as a pair and published only after matching authe
   const rt = runtime();
   const key = online(rt);
   const initial = { pumpOnThreshold: 70, pumpOffThreshold: 40 };
-  const next = { pumpOnThreshold: 30, pumpOffThreshold: 10 };
+  const next = { pumpOnThreshold: 65, pumpOffThreshold: 35 };
   const collect = (extra) => rt.send("collect", "collect", reading(key, extra));
   const request = (thresholds) => rt.send("app/control/request", "control-request", {
     reqId: "threshold", cmd: "SET_THRESHOLDS", thresholds,
@@ -279,4 +279,24 @@ test("thresholds are validated as a pair and published only after matching authe
     reqId: "threshold", cmdId, status: "APPLIED", thresholds: next,
   });
   assert.equal(rt.send("control/ack", "control-ack", ack).length, 0);
+});
+
+test("v2 rejects contradictory units, hides credentials and propagates fault without a zero",async()=>{
+  const {measurement}=await import('../../web/src/water-model.js');
+  const rt=runtime(), key=online(rt);
+  const sample=reading(key,{water:undefined,...measurement(61),sensorRawValue:89,sensorDistanceCm:89,
+    sensorValid:true,sensorStatus:'OK',pumpSafetyStatus:'READY',lowOK:true,highWet:true});
+  const collect=p=>rt.send("collect","collect",p);
+  assert.equal(collect({...sample,waterVolumeLiters:864}).length,0);
+  assert.equal(collect({...sample,water:10}).length,0);
+  assert.equal(collect({...sample,waterElevationCm:-1}).length,0);
+  assert.equal(collect({...sample,schemaVersion:3}).length,0);
+  const t=collect(sample)[0].payload;
+  assert.equal(t.waterBasis,"sumpFillPct");
+  assert.equal(t.basementFloodDepthCm,1);
+  assert.equal(t.key,undefined);
+  const fault=reading(key,{water:undefined,schemaVersion:2,sensorValid:false,sensorStatus:"STALE",
+    sensorRawValue:null,pumpSafetyStatus:"FLOAT_BACKUP",lowOK:true,highWet:true,floodState:"SENSOR_FAULT"});
+  assert.equal(collect(fault)[0].payload.water,null);
+  assert.equal(collect({...fault,sumpFillPct:0}).length,0);
 });

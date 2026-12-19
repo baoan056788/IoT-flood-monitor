@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import bcrypt from 'bcryptjs';
 import { WebSocket } from 'ws';
 import { startGateway } from './gateway.mjs';
+import { loadAccounts } from './web-auth.mjs';
 
 const origin = 'https://iot.example.test';
 const password = 'qa-only-password';
@@ -13,6 +17,21 @@ const accounts = new Map([
   ['op', { username: 'op', role: 'operator', hash }],
   ['viewer', { username: 'viewer', role: 'viewer', hash }],
 ]);
+
+test('additional accounts preserve legacy roles and reject reassigning an existing user', t => {
+  const temp = mkdtempSync(join(tmpdir(), 'iot-accounts-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const hashes = join(temp, 'web.htpasswd');
+  const roles = join(temp, 'roles.json');
+  writeFileSync(hashes, ['op', 'viewer', 'new-op', 'new-viewer'].map(user => user+':'+hash).join('\n'));
+  writeFileSync(roles, JSON.stringify({ 'new-op': 'operator', 'new-viewer': 'viewer' }));
+  assert.deepEqual([...loadAccounts(hashes, 'op', 'viewer', roles).values()].map(user => [user.username, user.role]),
+    [['op', 'operator'], ['viewer', 'viewer'], ['new-op', 'operator'], ['new-viewer', 'viewer']]);
+  writeFileSync(roles, JSON.stringify({ viewer: 'operator' }));
+  assert.throws(() => loadAccounts(hashes, 'op', 'viewer', roles), /duplicate/);
+  writeFileSync(roles, JSON.stringify({ 'unknown-user': 'viewer' }));
+  assert.throws(() => loadAccounts(hashes, 'op', 'viewer', roles), /Missing bcrypt/);
+});
 
 test('session lifecycle, rate-limit, CSRF, role and Mobile Basic continuity', async () => {
   const gateway = await startGateway({ origin, operator: 'op', viewer: 'viewer', accounts });

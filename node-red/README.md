@@ -24,7 +24,7 @@ Node-RED gửi E01–E05 từ Collect đã xác thực hoặc JSON DEMO qua HTTP
 | `MQTT_HOST` | `broker.hivemq.com` | Broker MQTT, cùng broker với ESP32. |
 | `MQTT_PORT` | `1883` | Cổng MQTT TCP không TLS. |
 | `DEVICE_ID` | `esp32-01` | Thiết bị được phép auth. Phải trùng `DEVICE_ID` trong `include/secrets.h`. |
-| `DEVICE_PASSWD` | `flood-demo-2026` | Mật khẩu thiết bị. Phải trùng `DEVICE_PASSWD` trong `include/secrets.h`. Giá trị mặc định là công khai, chỉ cho demo. |
+| `DEVICE_PASSWD` | `public-local-qa-fixture` | Mật khẩu thiết bị. Phải trùng `DEVICE_PASSWD` trong `include/secrets.h`. Giá trị mặc định là công khai, chỉ cho demo. |
 | `KEEPALIVE_TIMEOUT_MS` | `30000` | Quá thời gian này không có keepalive hợp lệ thì báo OFFLINE. |
 | `CONTROL_ACK_TIMEOUT_MS` | `5000` | Quá thời gian này sau khi gửi lệnh mà ESP32 chưa ack thì báo TIMEOUT. |
 | `NODE_RED_HOST` / `NODE_RED_PORT` | `127.0.0.1` / `1880` | Địa chỉ editor Node-RED. |

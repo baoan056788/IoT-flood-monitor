@@ -3,6 +3,11 @@ const {createDemoNotifications}=require('./demo-notifications.cjs');
 const {setTimeout: sleep}=require('node:timers/promises');
 
 const labels={
+ SUMP_FULL:'Hố thu đầy', CONTACT_WET:'Đầu báo sàn phát hiện nước',
+ HIGH_BACKUP:'Phao cao tác động khi mất phép đo', DANGER:'Cảnh báo nguy hiểm · kiểm tra ngập cao', SENSOR_FAULT:'Lỗi cảm biến mức',
+ RESIDUAL:'E04 · Dừng tại mức nước dư', FLOOR_CLEAR:'E05 · Nước đã rút khỏi sàn',
+ RISING:'Mực nước tăng khi relay bật · Kiểm tra bơm và dòng vào',
+ OVERLOAD:'Lưu lượng vào mô phỏng vượt khả năng bơm',
  'CẢNH BÁO NGẬP':'🚨 E01 · CẢNH BÁO NGẬP TẦNG HẦM',
  'Bơm BẬT':'🟢 E02 · MÁY BƠM ĐÃ BẬT',
  'Bơm TẮT':'⚪ E03 · MÁY BƠM ĐÃ TẮT',
@@ -25,9 +30,12 @@ function formatMessage(events,p){
   demo?'[DEMO] Mô phỏng tầng hầm':'[LIVE] Giám sát tầng hầm',
   ...events.map(event=>labels[event]),
   'Thiết bị: '+(demo?'Mô phỏng Web':p.deviceId),
+  p.schemaVersion===2 ? (p.sensorValid ? 'Từ đáy '+p.waterHeightCm.toFixed(1)+' cm · Ngập sàn '+p.basementFloodDepthCm.toFixed(1)+' cm' : 'Không có phép đo hợp lệ') :
   'Mực nước: '+p.water.toLocaleString('vi-VN',{maximumFractionDigits:2})+'%',
+  p.floorWet?'Tiếp điểm sàn ướt':'',
+  p.dangerLatched?'Đang giữ cảnh báo nguy hiểm':'',
   'Trạng thái mưa: '+(p.rain===true?'Có mưa':p.rain===false?'Không mưa':'Không có dữ liệu'),
-  'Máy bơm: '+(p.pump?'Đang bật':'Đang tắt'),
+  (p.schemaVersion===2?'Relay bơm: ':'Máy bơm: ')+(p.pump?'Đang bật':'Đang tắt'),
   'Chế độ: '+mode,
   'Thời gian: '+localTime(p.receivedAt),
   demo?'Thông báo từ mô phỏng.':events.includes('CẢNH BÁO NGẬP')?'Vui lòng kiểm tra tình trạng tầng hầm.':'',
@@ -37,6 +45,7 @@ function formatMessage(events,p){
 function createTelegramService({
  enabled=false,demoEnabled=false,store,token='',chatId='',username='',deviceId='esp32-01',
  fetchImpl=globalThis.fetch,now=Date.now,wait=sleep,timeoutMs=8000,
+ onEvents,onAccepted,
 }={}){
  const configured=/^\d+:[A-Za-z0-9_-]+$/.test(token)&&/^-?[1-9]\d{0,15}$/.test(chatId);
  const botUsername=/^[A-Za-z][A-Za-z0-9_]{1,28}bot$/i.test(username)?username:null;
@@ -51,7 +60,7 @@ function createTelegramService({
   if(p.source==='LIVE'&&(!service.isCurrent(p)||(p.authorized&&!p.authorized())))return 'STALE_OR_SESSION_CHANGED';
   return null;
  };
- const service=createEventService({configured,deviceId,now,skipReason:p=>deliveryState()!=='READY'?deliveryState():null,
+ const service=createEventService({configured,deviceId,now,onEvents,skipReason:p=>deliveryState()!=='READY'?deliveryState():null,
   deliver:async(events,p)=>{
    const text=formatMessage(events,p);
    // Kiểm tra lại quyền khi lấy mẫu từ hàng đợi để gửi HTTPS.
@@ -70,7 +79,10 @@ function createTelegramService({
      // Trạng thái gửi chưa rõ, tránh thử lại gây trùng.
      return {unknown:'NETWORK_OR_TIMEOUT'};
     }
-    if(response.ok&&body?.ok===true&&Number.isInteger(body.result?.message_id))return {messageId:body.result.message_id};
+    if(response.ok&&body?.ok===true&&Number.isInteger(body.result?.message_id)){
+     onAccepted?.(p,body.result.message_id);
+     return {messageId:body.result.message_id};
+    }
     const status=response.ok?body?.error_code:response.status;
     if(status===429){
      const after=body?.parameters?.retry_after;

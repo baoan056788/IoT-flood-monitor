@@ -41,7 +41,7 @@ export function createDemoNotificationPublisher({
     observe(sim, { beforeInput = false } = {}) {
       if (!config?.enabled || !config.demoEnabled || config.service.state !== "READY" ||
         (sim.simulationStatus === "ready" && !beforeInput)) return;
-      const state = { water: sim.waterLevel, pump: sim.pumpState, rain: sim.rainEnabled,
+      const state = { ...sim.metrics, water: sim.waterLevel, pump: sim.pumpState, rain: sim.rainEnabled,
         mode: sim.controlMode, autoStrategy: sim.controlMode === "AUTO" ? sim.autoStrategy : null };
       if (!run) {
         run = runId();
@@ -61,7 +61,10 @@ export function createDemoNotificationPublisher({
       const crossedFlood = last.water < 70 && state.water >= 70;
       const crossedSafe = last.water > 40 && state.water <= 40;
       const refreshBaseline = at - lastSentAt >= 9 * 60_000;
-      if (!pumpChanged && !becameDry && !becameWet && !crossedFlood && !crossedSafe && !refreshBaseline) return;
+      const physicalChange = state.schemaVersion===2 && (state.floodState!==last.floodState ||
+        (state.pumpSafetyStatus==="INFLOW_EXCEEDS_PUMP") !== (last.pumpSafetyStatus==="INFLOW_EXCEEDS_PUMP") ||
+        (state.pumpSafetyStatus==="LOW_STOP" && last.pumpSafetyStatus!=="LOW_STOP"));
+      if (!physicalChange && !pumpChanged && !becameDry && !becameWet && !crossedFlood && !crossedSafe && !refreshBaseline) return;
 
       pumpCandidate = drySince = null;
       publish(state);

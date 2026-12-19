@@ -1,29 +1,10 @@
-# Wokwi LIVE · Python Simulation Controller
+# Python Simulation Controller · SEN0627
 
-Controller đọc ADC, mưa và bơm của ESP32 qua Serial RFC2217 cục bộ. Nó tính lượng nước vào trừ lượng nước bơm ra, điều chỉnh đúng thanh trượt biến trở Wokwi qua Windows UI Automation và chờ ADC xác nhận. ESP32 vẫn quyết định trạng thái bơm và gửi MQTT qua tunnel hiện có.
+Xem [khởi động Local](../../docs/realistic-flood-design/09_DEMO_SCRIPT.md) và [giao thức SUMP2](../../docs/realistic-flood-design/07_SYSTEM_ARCHITECTURE.md). Launcher Local đặt IOT_LOCAL_DEMO_DIR để chọn Serial RFC2217 cổng 4000, tách runtime và chọn đúng cửa sổ Wokwi. Profile Cloud dùng 4001, chưa được nghiệm thu hoặc triển khai cho v2.
 
-## Khởi động và dừng LIVE
+Controller nhận trạng thái ESP32 qua Serial, tích phân lít theo thời gian, đặt khe khí mm ở chân ENV và chờ mẫu mới. ESP32 điều khiển relay. UI Automation chỉ dùng cho công tắc rain1 và mode1. Giữ một tab Wokwi Simulator hiển thị đúng workspace. Khi mất Serial cần đợi mẫu mới. Xem status.json và runtime.jsonl trong thư mục controller của runtime. Sai số chỉ có nghĩa khi có phép đối chiếu đồng bộ.
 
-Từ gốc repository, trên Windows chạy:
+Lệnh kiểm tra từ gốc dự án là python -m unittest discover -s tools/simulation-controller/tests -v. Muốn xem bảng debug, khởi động Local với -DebugController. Khi đóng bảng, launcher có thể dừng cả phiên Local. Dùng Stop-IoT-Local.ps1 để kết thúc có chủ đích.
 
-```powershell
-pwsh -NoProfile -File deploy/final-11/Start-IoT-LIVE.ps1
-pwsh -NoProfile -File deploy/final-11/Check-IoT-LIVE.ps1
-pwsh -NoProfile -File deploy/final-11/Stop-IoT-LIVE.ps1
-```
 
-Lệnh Start mở workspace Wokwi Cloud nếu Serial chưa lắng nghe. Nếu simulator đang dừng, chọn **Wokwi: Start Simulator** trong VS Code. Khi simulator đã chạy, chỉ cần mở Web Cloud LIVE và gạt công tắc mưa GPIO27. Giữ tab **Wokwi Simulator** hiển thị trong VS Code. Controller chạy ngầm ở chế độ Automatic và tự tiếp tục khi có lại mẫu Serial mới khớp với vị trí biến trở. Nếu VS Code ẩn tab, phiên Windows bị khóa hoặc UI Automation không xác minh được biến trở, controller chờ. Lệnh Stop chỉ dừng các tiến trình LIVE cục bộ của project. Wokwi, Web và tài nguyên AWS vẫn mở theo phiên hiện tại.
-
-Lệnh Check đọc nhịp sống của controller, PID, mẫu Serial và các cổng Wokwi/relay/tunnel. Log ở %LOCALAPPDATA%\IoT-Final11\simulation-controller\runtime.jsonl. Cấu hình tốc độ ở config.json. Khi ESP32 chạy AUTO Hysteresis và nước đang rút, controller giới hạn mỗi bước xấp xỉ một điểm phần trăm vì firmware hiện không gửi ngưỡng đang dùng trên Serial. Manual và Auto Drain vẫn rút theo tốc độ mô phỏng đã cấu hình.
-
-Sau khi Stop toàn bộ LIVE rồi Start lại, nếu simulator cũ kẹt ở **Connecting to MQTT…** dù relay và tunnel đã lắng nghe, chọn **Developer: Reload Window** trong workspace Wokwi Cloud rồi **Wokwi: Start Simulator**. Controller tự nhận lại Serial.
-
-Khi mất kết nối AWS, Web LIVE có thể báo Offline. Nếu Wokwi vẫn phát mẫu Serial mới, controller có thể mô phỏng cục bộ. Trong lượt thử thực tế, Serial ngừng phát khi mất tunnel, nên controller đã tạm dừng và tự tiếp tục sau khi nhận lại mẫu hợp lệ.
-
-## Khi cần thao tác thủ công hoặc debug
-
-Dừng riêng controller bằng pwsh -File tools/simulation-controller/Stop-Simulation.ps1, sau đó xoay biến trở trực tiếp. Mở Tkinter bằng pwsh -File tools/simulation-controller/Start-Simulation.ps1 -DebugUI. Debug UI có **Start / Resume**, **Pause**, **Manual** và **Stop**. Thêm -Automatic nếu muốn giao diện debug bắt đầu ngay ở chế độ Automatic. Để trở lại chạy ngầm, đóng cửa sổ debug và chạy lại Start-IoT-LIVE.ps1.
-
-Lần đầu, launcher dùng Python cài trên máy để tạo môi trường cục bộ và cài phụ thuộc. Unit test chạy bằng python -m unittest discover -s tools/simulation-controller/tests -v.
-
-[Wokwi cho VS Code](https://docs.wokwi.com/vscode/getting-started) · [Serial RFC2217](https://docs.wokwi.com/vscode/project-config)
+Local mặc định 60 mm/h khi công tắc mưa bật. Đặt biến môi trường IOT_SIM_RAIN_MM_H=200 trước khi khởi động dịch vụ để thử quá tải 4 L/s. Local ghi thêm controller/uart.log với thời gian máy, byte UART, seq, uptime, độ trễ và trạng thái. Phao thấp cho phép xét bơm khi h > 8 cm. Tiếp điểm sàn GPIO14 là đầu vào mô phỏng riêng, không thuộc hai công tắc Controller điều khiển. Khi có lệnh mới trong lúc chờ xác nhận UART, Controller nhường lượt ngay sau ACK để tránh lệnh bị hết hạn.

@@ -1,25 +1,26 @@
-import { RESIDUAL, levelToVolume, volumeToLevel, actualOutflow, clampLevel } from "./water-model.js";
+import { CAPACITY, RESIDUAL, measurement, volumeLiters, heightCm, levelToVolume, volumeToLevel, actualOutflow, clampLevel } from "./water-model.js";
 
 import { DEFAULT_THRESHOLDS, validThresholds } from "./hysteresis.js";
 
 export { CAPACITY } from "./water-model.js";
 export const DT = 0.05;
-export const FLOW = Object.freeze({ maxRainInflow: 8, pumpCapacity: 4 });
+// 80 m² of paved catchment, C=.9, 0..200 mm/h. Flows in L/s.
+export const FLOW = Object.freeze({ maxRainInflow: 200 * 80 * .9 / 3600, pumpCapacity: 1.5 });
 export const SCENARIOS = Object.freeze({
-  hysteresis: { start: 10, strategy: "HYSTERESIS", rain: 80 },
-  drain: { start: 0, strategy: "DRAIN", rain: 75, stopRainAt: 10, finish: 0 },
-  storm: { start: 0, strategy: "DRAIN", rain: 100, stopRainAt: 100, holdAtPeak: 3, finish: 0 },
+  hysteresis: { start: 10, strategy: "HYSTERESIS", rain: 30 },
+  drain: { start: 0, strategy: "DRAIN", rain: 75, stopRainAt: 35, finish: 20 },
+  storm: { start: 0, strategy: "DRAIN", rain: 100, stopRainAt: 100, holdAtPeak: 330, finish: 20 },
 });
-const intakeLevel = volumeToLevel(RESIDUAL);
 const precision = 1e10;
 const roundLevel = level => Math.round(clampLevel(level) * precision) / precision;
 
 export function controller(level, previous, mode, command, strategy = "HYSTERESIS", thresholds = DEFAULT_THRESHOLDS) {
+  if (level <= 20) return false;
   if (mode === "MANUAL") return command;
-  if (strategy === "DRAIN") return level > 0;
+  if (strategy === "DRAIN") return level >= 30 || previous;
   if (level >= thresholds.pumpOnThreshold) return true;
   if (level <= thresholds.pumpOffThreshold) return false;
-  return previous;
+  return previous; // Trong dải Hysteresis, giữ kết quả của bước trước.
 }
 
 export class Simulation {
@@ -32,7 +33,7 @@ export class Simulation {
     const scenario = SCENARIOS[scenarioName] ?? SCENARIOS.hysteresis;
     Object.assign(this, {
       scenarioName: Object.hasOwn(SCENARIOS, scenarioName) ? scenarioName : "hysteresis",
-      level: scenario.strategy === "HYSTERESIS" ? Math.min(scenario.start, this.thresholds.pumpOffThreshold) : scenario.start,
+      liters: levelToVolume(scenario.strategy === "HYSTERESIS" ? Math.min(scenario.start, this.thresholds.pumpOffThreshold) : scenario.start),
       rainEnabled: false,
       rainIntensity: scenario.rain / 100,
       inflowRate: 0,
@@ -66,11 +67,20 @@ export class Simulation {
     this.updateFlows();
     return true;
   }
+  get level() { return roundLevel(volumeToLevel(this.liters)); }
+  set level(value) { this.liters = levelToVolume(value); }
+  get waterHeightCm() { return heightCm(this.liters); }
+  get metrics() {
+    const h = this.waterHeightCm;
+    return { ...measurement(h), sensorValid: true, sensorStatus:"MODEL",
+      sensorDistanceCm:null, sensorRawValue:null,
+      pumpSafetyStatus: h <= 12+1e-8 ? "LOW_STOP" : this.pumpState && this.inflowRate > FLOW.pumpCapacity ? "INFLOW_EXCEEDS_PUMP" : "READY" };
+  }
   get waterLevel() {
     return this.level;
   }
   get volume() {
-    return levelToVolume(this.level);
+    return this.liters;
   }
   get rainPercent() {
     return this.rainEnabled ? roundLevel(this.rainIntensity * 100) : 0;
@@ -81,7 +91,11 @@ export class Simulation {
     this.updateFlows();
   }
   setLevel(level) {
-    this.level = roundLevel(Number(level));
+    this.setHeight(clampLevel(Number(level))*.6);
+  }
+  setHeight(cm) {
+    if (!Number.isFinite(cm) || cm<0 || cm>346) throw new RangeError("BAD_HEIGHT");
+    this.liters = volumeLiters(cm);
     this.levelTrend = 0;
     this.control();
     this.updateFlows();
@@ -93,7 +107,11 @@ export class Simulation {
   }
   record(topic, payload) {
     this.events.unshift({ time: this.simulationTime, topic, payload });
-    this.events.length = Math.min(100, this.events.length);
+    // Keep relay transitions visible even in long scenarios.
+    if (this.events.length>100) {
+      const i=this.events.findLastIndex(e=>e.topic==="sensor/water");
+      this.events.splice(i<0 ? 100 : i,1);
+    }
   }
   sample() {
     this.history.push({ time: this.simulationTime, level: this.waterLevel });
@@ -102,25 +120,26 @@ export class Simulation {
   control() {
     const previous = this.pumpState;
     this.pumpState = controller(this.level, previous, this.controlMode, this.manualCommand, this.autoStrategy, this.thresholds);
+    if (this.controlMode !== "MANUAL" || this.level <= 20) this.manualCommand = false;
     this.ledState = this.pumpState;
     if (previous !== this.pumpState)
       this.record("pump/state", this.pumpState ? "ON" : "OFF");
   }
   updateFlows() {
-    this.inflowRate = FLOW.maxRainInflow * this.rainPercent / 100;
-    const floor = this.controlMode === "AUTO"
-      ? (this.autoStrategy === "DRAIN" ? 0 : this.thresholds.pumpOffThreshold)
-      : intakeLevel;
-    this.pumpOutflow = actualOutflow(this.pumpState, this.level, this.inflowRate, DT, FLOW.pumpCapacity, floor);
+    this.inflowRate = FLOW.maxRainInflow * this.rainPercent / 100; // Nước vào tỉ lệ với cường độ mưa đang có.
+    const floor = this.controlMode === "AUTO" && this.autoStrategy === "HYSTERESIS"
+      ? levelToVolume(this.thresholds.pumpOffThreshold) : RESIDUAL;
+    this.pumpOutflow = actualOutflow(this.pumpState, this.liters, this.inflowRate, DT, FLOW.pumpCapacity, floor);
     this.overflowRate = this.excessWater() / DT;
   }
   excessWater() {
-    const remainingCapacity = 100 - this.level;
+    const remainingCapacity = CAPACITY - this.liters;
     return Math.max(0, (this.inflowRate - this.pumpOutflow) * DT - remainingCapacity);
   }
   start(scenarioName = "hysteresis") {
     this.reset(scenarioName);
     this.scenario = true;
+    this.simulationSpeed = scenarioName === "storm" ? 60 : 20;
     this.simulationStatus = "running";
     this.stage = 1;
   }
@@ -158,11 +177,12 @@ export class Simulation {
 
     this.control();
     this.updateFlows();
-    const previous = this.level;
+    const previous = this.waterHeightCm;
     const excess = this.excessWater();
     this.overflowTotal += excess;
-    this.level = roundLevel(previous + (this.inflowRate - this.pumpOutflow) * DT - excess);
-    this.levelTrend = (this.level - previous) / DT;
+    // Cân bằng cho mỗi bước: nước cũ cộng nước vào, trừ nước bơm và phần tràn.
+    this.liters += (this.inflowRate - this.pumpOutflow) * DT - excess;
+    this.levelTrend = (this.waterHeightCm - previous) / DT;
     this.control();
     if (!this.pumpState) this.pumpOutflow = 0;
 

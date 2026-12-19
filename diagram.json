@@ -30,12 +30,12 @@
       }
     },
     {
-      "type": "wokwi-potentiometer",
-      "id": "pot1",
-      "top": 80,
-      "left": 240,
+      "type": "chip-sump",
+      "id": "sonar",
+      "top": 30,
+      "left": 290,
       "attrs": {
-        "value": "0"
+        "distanceMm": "1500"
       }
     },
     {
@@ -55,18 +55,63 @@
       "attrs": {
         "value": ""
       }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "loss",
+      "top": 125,
+      "left": 310,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "relay",
+      "top": -55,
+      "left": -230,
+      "attrs": {
+        "transistor": "npn"
+      }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "floor1",
+      "top": 215,
+      "left": 410,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "simFloor",
+      "top": 180,
+      "left": 365,
+      "attrs": {
+        "text": "SIM FLOOR WET",
+        "color": "#888888"
+      }
+    },
+    {
+      "type": "wokwi-logic-analyzer",
+      "id": "scope",
+      "top": -175,
+      "left": 75,
+      "attrs": {
+        "channelNames": "Trigger,UART,Enable,Floor,Mode,LowOK,HighWet,Relay"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "relayBias",
+      "top": 45,
+      "left": -230,
+      "attrs": {
+        "value": "10000"
+      }
     }
   ],
   "connections": [
     [
       "esp:TX",
       "$serialMonitor:RX",
-      "",
-      []
-    ],
-    [
-      "esp:RX",
-      "$serialMonitor:TX",
       "",
       []
     ],
@@ -86,24 +131,6 @@
       "r1:2",
       "esp:GND.1",
       "black",
-      []
-    ],
-    [
-      "pot1:VCC",
-      "esp:3V3",
-      "red",
-      []
-    ],
-    [
-      "pot1:GND",
-      "esp:GND.2",
-      "black",
-      []
-    ],
-    [
-      "pot1:SIG",
-      "esp:34",
-      "green",
       []
     ],
     [
@@ -128,6 +155,156 @@
       "mode1:3",
       "esp:GND.3",
       "black",
+      []
+    ],
+    [
+      "sonar:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "sonar:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "sonar:ENV",
+      "$serialMonitor:TX",
+      "orange",
+      []
+    ],
+    [
+      "sonar:TX",
+      "esp:16",
+      "green",
+      []
+    ],
+    [
+      "sonar:RX",
+      "esp:17",
+      "blue",
+      []
+    ],
+    [
+      "sonar:LOW_OK",
+      "esp:32",
+      "cyan",
+      []
+    ],
+    [
+      "sonar:HIGH_WET",
+      "esp:33",
+      "purple",
+      []
+    ],
+    [
+      "sonar:ENABLE",
+      "loss:2",
+      "yellow",
+      []
+    ],
+    [
+      "loss:3",
+      "esp:GND.3",
+      "black",
+      []
+    ],
+    [
+      "loss:1",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "relay:IN",
+      "esp:26",
+      "green",
+      []
+    ],
+    [
+      "relay:VCC",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "relay:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "floor1:2",
+      "esp:14",
+      "orange",
+      []
+    ],
+    [
+      "floor1:3",
+      "esp:GND.3",
+      "black",
+      []
+    ],
+    [
+      "scope:D0",
+      "sonar:RX",
+      "",
+      []
+    ],
+    [
+      "scope:D1",
+      "sonar:TX",
+      "",
+      []
+    ],
+    [
+      "scope:D2",
+      "sonar:ENABLE",
+      "",
+      []
+    ],
+    [
+      "scope:D3",
+      "esp:14",
+      "",
+      []
+    ],
+    [
+      "scope:D4",
+      "esp:25",
+      "",
+      []
+    ],
+    [
+      "scope:D5",
+      "sonar:LOW_OK",
+      "",
+      []
+    ],
+    [
+      "scope:D6",
+      "sonar:HIGH_WET",
+      "",
+      []
+    ],
+    [
+      "scope:D7",
+      "esp:26",
+      "",
+      []
+    ],
+    [
+      "relayBias:1",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "relayBias:2",
+      "esp:26",
+      "green",
       []
     ]
   ],

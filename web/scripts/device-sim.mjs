@@ -6,7 +6,7 @@
 //   MQTT_URL       broker loopback cách ly, mặc định mqtt://127.0.0.1:28870
 //   TOPIC_PREFIX   gốc topic, mặc định iot-flood-monitor/group03
 //   DEVICE_ID      mã thiết bị, mặc định esp32-01
-//   DEVICE_PASSWD  mật khẩu gửi trong auth/request, mặc định flood-demo-2026
+//   DEVICE_PASSWD  mật khẩu gửi trong auth/request, mặc định public-local-qa-fixture
 //   SIM_MODE       AUTO | MANUAL — vị trí "công tắc GPIO25" giả, mặc định AUTO
 //   SIM_DURATION_S tự dừng sau số giây này (0 = chạy mãi), mặc định 0
 //   SIM_LWT        1 = khi dừng thì ngắt đột ngột để broker phát LWT, mặc định 1
@@ -16,7 +16,7 @@ const cfg = {
   url: process.env.MQTT_URL || "mqtt://127.0.0.1:28870",
   prefix: process.env.TOPIC_PREFIX || "iot-flood-monitor/group03",
   id: process.env.DEVICE_ID || "esp32-01",
-  passwd: process.env.DEVICE_PASSWD ?? "flood-demo-2026",
+  passwd: process.env.DEVICE_PASSWD ?? "public-local-qa-fixture",
   mode: process.env.SIM_MODE === "MANUAL" ? "MANUAL" : "AUTO",
   duration: Number(process.env.SIM_DURATION_S) || 0,
   lwt: process.env.SIM_LWT !== "0",

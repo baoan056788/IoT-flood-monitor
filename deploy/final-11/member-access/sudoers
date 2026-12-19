@@ -1,0 +1,2 @@
+# Install with mode 0440 after visudo -cf validation. Empty arguments are required.
+iot-member1,iot-member2 ALL=(root) NOPASSWD: /usr/local/libexec/iot-member-diagnostics ""

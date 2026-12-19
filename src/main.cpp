@@ -11,21 +11,25 @@
 
 // Hai task dùng chung snapshot, một ô lệnh và một ô ACK.
 struct SharedState {
-    int rawAdc;
-    float waterPercent;
+    Measurement level;
+    uint32_t sampleSeq;
+    const char* safety;
+    bool lowOK, highWet;
     bool raining;
     bool manualMode;
     bool pumpOn;
     bool manualPumpCommand;
     AutoStrategy autoStrategy;
     HysteresisThresholds thresholds;
+    uint32_t sampleAt;
+    bool floorWet, dangerLatched;
 };
 
-SharedState shared = {0, 0.0f, false, false, false, false, AutoStrategy::HYSTERESIS, DEFAULT_THRESHOLDS};
+SharedState shared = {{}, 0, "INIT", false, false, false, false, false, false, AutoStrategy::HYSTERESIS, DEFAULT_THRESHOLDS, 0, false, false};
 
 Preferences thresholdPreferences;
 bool thresholdStorageReady = false;
-constexpr char THRESHOLDS_KEY[] = "thresholds";
+constexpr char THRESHOLDS_KEY[] = "sump_v2";
 
 enum class CommandType { PUMP_ON, PUMP_OFF, SET_STRATEGY, SET_THRESHOLDS };
 
@@ -58,13 +62,6 @@ SharedState readShared() {
     return copy;
 }
 
-// Ngưỡng cảnh báo cố định, độc lập với ngưỡng bơm.
-const char* waterStatus(float waterPercent) {
-    if (waterPercent >= FLOOD_THRESHOLD) return "FLOOD";
-    if (waterPercent <= SAFE_THRESHOLD) return "SAFE";
-    return "WARNING";
-}
-
 // Ghi hai ngưỡng cùng một khóa NVS khi cặp giá trị đổi.
 bool persistThresholds(HysteresisThresholds current, HysteresisThresholds requested) {
     if (current.pumpOnThreshold == requested.pumpOnThreshold &&
@@ -82,9 +79,29 @@ void addThresholds(JsonDocument& doc, HysteresisThresholds thresholds) {
 // Điều khiển GPIO26 mỗi 100 ms, kể cả khi mất mạng.
 void controlTask(void*) {
     TickType_t lastWake = xTaskGetTickCount();
+    RangeSensor sonar;
+    RiseMonitor rising;
+    uint32_t lastTrigger = millis() - 3000;
     for (;;) {
-        int raw = analogRead(WATER_PIN);  // Đọc ADC 12 bit từ biến trở GPIO34.
-        float water = raw * 100.0f / ADC_MAX;  // Quy đổi 0–4095 sang 0–100%.
+        const uint32_t now = millis();
+        if (now-lastTrigger >= 3000) {
+            sonar.beginCycle(now);
+            digitalWrite(SONAR_TRIGGER, LOW);
+            delayMicroseconds(100);
+            digitalWrite(SONAR_TRIGGER, HIGH);
+            lastTrigger = now;
+        }
+        const auto prior = sonar.sequence;
+        for (int i=0; i<32 && Serial2.available(); ++i) sonar.feed(Serial2.read(), now);
+        const Measurement level = sonar.read(now);
+        if (prior != sonar.sequence) {
+            const auto bytes = sonar.bytes();
+            Serial.printf("UART %02X %02X %02X %02X seq=%u t=%u delay=%u %s\r\n",
+                bytes[0], bytes[1], bytes[2], bytes[3], unsigned(sonar.sequence),
+                unsigned(now), unsigned(now-lastTrigger), level.status);
+        }
+        const bool lowOK = digitalRead(LOW_FLOAT) == LOW;
+        const bool highWet = digitalRead(HIGH_FLOAT) == LOW;
         bool raining = digitalRead(RAIN_PIN) == LOW;  // GPIO27 LOW: có mưa.
         bool manual = digitalRead(MODE_PIN) == LOW;  // GPIO25 HIGH: AUTO, LOW: MANUAL.
 
@@ -96,6 +113,7 @@ void controlTask(void*) {
 
         // Luật đổi chiến lược và ngưỡng chỉ áp dụng trong AUTO.
         const char* rejection = nullptr;
+        if (!manual || !next.manualMode) next.manualPumpCommand = false;
         if (hasCommand) {
             if (command.type == CommandType::SET_STRATEGY) {
                 if (manual) rejection = "MANUAL_MODE";
@@ -114,11 +132,25 @@ void controlTask(void*) {
 
         // Hysteresis dùng trạng thái bơm từ vòng trước.
         const bool previous = next.pumpOn;
-        next.rawAdc = raw;
-        next.waterPercent = water;
+        next.level = level;
+        next.sampleSeq = sonar.sequence;
+        next.sampleAt = sonar.timestamp();
+        next.floorWet = digitalRead(FLOOR_WET) == LOW;
+        if (level.height >= 90 || (highWet && level.raw >= 0 && level.raw < 25))
+            next.dangerLatched = true;
+        else if (level.valid() && level.height < 87) next.dangerLatched = false;
+        next.lowOK = lowOK;
+        next.highWet = highWet;
         next.raining = raining;
         next.manualMode = manual;
-        next.pumpOn = pumpOutput(raw, water, previous, manual, next.manualPumpCommand, next.autoStrategy, next.thresholds);
+        const auto result = decide(level, lowOK, highWet, previous, manual,
+                                   next.manualPumpCommand, next.autoStrategy, next.thresholds);
+        next.pumpOn = result.on;
+        next.safety = rising.update(result.on, level.height, now)
+            ? "RISING_WITH_RELAY" : result.status;
+        if (!result.on) next.manualPumpCommand = false;
+        if (hasCommand && !rejection && command.type == CommandType::PUMP_ON && !result.on)
+            rejection = result.status;
         digitalWrite(PUMP_PIN, next.pumpOn ? HIGH : LOW);  // GPIO26 HIGH bật LED, LOW tắt.
 
         portENTER_CRITICAL(&sharedMux);
@@ -134,12 +166,6 @@ void controlTask(void*) {
         }
         portEXIT_CRITICAL(&sharedMux);
 
-        if (next.pumpOn != previous) {
-            const char* reason = manual ? "MANUAL command" : next.autoStrategy == AutoStrategy::DRAIN
-                ? (next.pumpOn ? "ADC wet" : "ADC dry")
-                : "Hysteresis";
-            Serial.printf("Pump %s: %s (ADC %d)\n", next.pumpOn ? "ON" : "OFF", reason, raw);
-        }
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));  // Chờ mốc 100 ms tiếp theo theo tick FreeRTOS.
     }
 }
@@ -192,7 +218,7 @@ void buildTopics() {
 
 // PubSubClient phát JSON với QoS 0 và không retained.
 bool publishJson(const char* topic, const JsonDocument& doc) {
-    char buffer[384];
+    char buffer[1280];
     size_t length = serializeJson(doc, buffer, sizeof(buffer));
     if (length == 0 || length >= sizeof(buffer)) {
         Serial.println("JSON quá dài, không gửi");
@@ -227,13 +253,36 @@ void sendAuthRequest() {
 // Gửi snapshot, khóa phiên và số thứ tự qua Collect.
 void sendCollect() {
     SharedState s = readShared();
-    char water[12];
-    snprintf(water, sizeof(water), "%.2f", s.waterPercent);
     JsonDocument doc;
     doc["id"] = DEVICE_ID;
     doc["key"] = sessionKey;
     doc["seq"] = collectSeq++;
-    doc["water"] = serialized(water);  // Mức nước là số JSON, không phải chuỗi.
+    const auto& m = s.level;
+    doc["schemaVersion"] = 2;
+    doc["sensorValid"] = m.valid();
+    doc["sensorStatus"] = m.status;
+    doc["pumpSafetyStatus"] = s.safety;
+    doc["lowOK"] = s.lowOK;
+    doc["highWet"] = s.highWet;
+    doc["floorWet"] = s.floorWet;
+    doc["dangerLatched"] = s.dangerLatched;
+    doc["sensorSampleSeq"] = s.sampleSeq;
+    if (s.sampleSeq) {
+        doc["sensorSampleAtMs"] = s.sampleAt;
+        doc["sensorSampleAgeMs"] = millis()-s.sampleAt;
+    }
+    doc["floodState"] = m.state();
+    doc["sensorRawValue"] = nullptr;
+    if (m.raw >= 0) doc["sensorRawValue"] = m.raw;
+    if (m.valid()) {
+        doc["sensorDistanceCm"] = m.raw;
+        doc["waterHeightCm"] = m.height;
+        doc["waterElevationCm"] = m.height-60;
+        doc["sumpFillPct"] = m.fill();
+        doc["basementFloodDepthCm"] = m.depth();
+        doc["basementHeightPct"] = m.depth()/2.86f;
+        doc["waterVolumeLiters"] = m.liters();
+    }
     doc["rain"] = s.raining;
     doc["pump"] = s.pumpOn;
     doc["mode"] = s.manualMode ? "MANUAL" : "AUTO";
@@ -286,7 +335,7 @@ void sendControlAck(const PumpAck& result) {
     addThresholds(ack, result.thresholds);
     if (result.rejection) ack["reason"] = result.rejection;
     publishJson(topicControlAck, ack);
-    Serial.printf("MQTT control ACK: %s\n", result.rejection ? result.rejection : "APPLIED");
+    Serial.printf("MQTT control ACK: %s\r\n", result.rejection ? result.rejection : "APPLIED");
 }
 
 // Sao chép ACK dưới khóa rồi mới gửi MQTT.
@@ -403,20 +452,21 @@ void connectMqtt() {
 
 void printStatus() {
     SharedState s = readShared();
-    Serial.println("============================");
-    Serial.printf("Water ADC    : %d\n", s.rawAdc);
-    Serial.printf("Water Level  : %.2f %%\n", s.waterPercent);
-    Serial.printf("Water Status : %s\n", waterStatus(s.waterPercent));
-    Serial.printf("Rain Status  : %s\n", s.raining ? "RAIN" : "NO_RAIN");
-    Serial.printf("Mode         : %s\n", s.manualMode ? "MANUAL" : "AUTO");
-    Serial.printf("Auto strategy: %s, effective: %s\n", strategyName(s.autoStrategy),
+    Serial.println("============================================");
+    Serial.printf("SUMP2 %d %.2f %s %s %d %d %s %s %s %s %u\r\n",
+        s.level.raw, s.level.height, s.level.status, s.safety, s.lowOK, s.highWet,
+        s.raining ? "RAIN" : "NO_RAIN", s.pumpOn ? "ON" : "OFF",
+        s.manualMode ? "MANUAL" : "AUTO", strategyName(s.autoStrategy), static_cast<unsigned>(s.sampleSeq));
+    Serial.printf("Rain Status   : %s\r\n", s.raining ? "RAIN" : "NO_RAIN");
+    Serial.printf("Mode          : %s\r\n", s.manualMode ? "MANUAL" : "AUTO");
+    Serial.printf("Auto strategy : %s, effective: %s\r\n", strategyName(s.autoStrategy),
                   s.manualMode ? "MANUAL" : s.autoStrategy == AutoStrategy::DRAIN ? "AUTO_DRAIN" : "AUTO_HYSTERESIS");
-    if (s.manualMode) Serial.printf("Manual Cmd   : %s\n", s.manualPumpCommand ? "ON" : "OFF");
-    Serial.printf("Pump         : %s\n", s.pumpOn ? "ON" : "OFF");
-    Serial.printf("WiFi         : %s\n", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
-    Serial.printf("MQTT         : %s\n", mqttClient.connected() ? "CONNECTED" : "DISCONNECTED");
-    Serial.printf("Auth         : %s\n", authStateName(authState));
-    Serial.println("============================");
+    if (s.manualMode) Serial.printf("Manual Cmd    : %s\r\n", s.manualPumpCommand ? "ON" : "OFF");
+    Serial.printf("Pump          : %s\r\n", s.pumpOn ? "ON" : "OFF");
+    Serial.printf("WiFi          : %s\r\n", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED");
+    Serial.printf("MQTT          : %s\r\n", mqttClient.connected() ? "CONNECTED" : "DISCONNECTED");
+    Serial.printf("Auth          : %s\r\n", authStateName(authState));
+    Serial.println("============================================");
     lastSerialPrint = millis();
 }
 
@@ -451,18 +501,23 @@ void networkTask(void*) {
 void setup() {
     pinMode(PUMP_PIN, OUTPUT);  // Cấu hình GPIO26 làm đầu ra số.
     digitalWrite(PUMP_PIN, LOW);  // Giữ bơm tắt lúc khởi động.
-    pinMode(WATER_PIN, INPUT);  // GPIO34 là đầu vào analog.
-    analogReadResolution(12);  // ADC 12 bit có 4096 mã.
+    pinMode(FLOOR_WET, INPUT_PULLUP);
+    pinMode(LOW_FLOAT, INPUT_PULLUP);
+    pinMode(HIGH_FLOAT, INPUT_PULLUP);
     pinMode(RAIN_PIN, INPUT_PULLUP);  // Kéo lên nội cho công tắc mưa.
     pinMode(MODE_PIN, INPUT_PULLUP);  // Kéo lên nội, mặc định AUTO.
 
     Serial.begin(115200);
+    Serial2.begin(9600, SERIAL_8N1, SONAR_RX, 23);
+    Serial2.setRxFIFOFull(1);
+    pinMode(SONAR_TRIGGER, OUTPUT);
+    digitalWrite(SONAR_TRIGGER, HIGH);
     delay(500);
     setCpuFrequencyMhz(CPU_FREQ_MHZ);
     Serial.println("================================");
     Serial.println("IoT Basement Flood Monitor");
     Serial.println("FW " FW_VERSION " - MQTT 4 layers");
-    Serial.printf("Device ID: %s, CPU %lu MHz\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
+    Serial.printf("Device ID: %s, CPU %lu MHz\r\n", DEVICE_ID, static_cast<unsigned long>(getCpuFrequencyMhz()));
     Serial.println("================================");
 
     // Cặp ngưỡng NVS không hợp lệ thì giữ mặc định.

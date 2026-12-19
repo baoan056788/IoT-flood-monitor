@@ -1,43 +1,39 @@
 #include "pump-control.h"
 #include <cassert>
-#include <iostream>
-
-// Kiểm thử ADC 12 bit, ưu tiên MANUAL và Hysteresis.
+#include <array>
 int main() {
-    using S = AutoStrategy;
-    assert(!pumpOutput(0, 0, true, false, false, S::DRAIN));
-    // Quét đủ 4096 mã ADC.
-    assert(pumpOutput(1, 0, false, false, false, S::DRAIN));
-    for (int raw=0;raw<=4095;raw++) {
-        assert(pumpOutput(raw,raw*100.0f/4095,false,false,false,S::DRAIN)==(raw>0));
-        assert(pumpOutput(raw,raw*100.0f/4095,true,true,false,S::DRAIN)==false);
-        assert(pumpOutput(raw,raw*100.0f/4095,false,true,true,S::HYSTERESIS)==true);
+    RiseMonitor rise;
+    assert(!rise.update(true,40,100));
+    assert(!rise.update(true,45,2000));
+    assert(rise.update(true,45,12100));
+    assert(!rise.update(false,45,12200));
+    using S=AutoStrategy;
+    for(int h=0;h<=125;h++) {
+        Measurement m{150-h,float(h),"OK"};
+        for(int prev=0;prev<2;prev++) {
+            auto run=[&](S strategy,bool manual,bool cmd) {
+                return decide(m,h>8,h>=58,prev,manual,cmd,strategy).on;
+            };
+            assert(run(S::HYSTERESIS,false,false)==(h>=42 || (prev && h>24)));
+            assert(run(S::DRAIN,false,false)==(h>=18 || (prev && h>12)));
+            assert(run(S::DRAIN,true,true)==(h>12));
+            assert(!run(S::HYSTERESIS,true,false));
+        }
     }
-    for (int percent : {100, 70, 40, 10, 5, 1}) {
-        assert(pumpOutput(42, static_cast<float>(percent), false, false, false, S::DRAIN));
+    assert(!decide({},false,true,true,false,false,S::DRAIN).on);
+    assert(decide({},true,true,false,false,false,S::DRAIN).on);
+    assert(!decide({},true,false,true,true,true,S::DRAIN).on);
+    assert(!decide({120,30,"OK"},true,true,true,false,false,S::DRAIN).on);
+    bool on=false;
+    int transitions=0;
+    for(int h : std::array<int,12>{41,42,41,43,42,41,25,24,25,23,24,25}){
+        const bool next=decide({150-h,float(h),"OK"},true,false,on,false,false,S::HYSTERESIS).on;
+        transitions += next!=on;
+        on=next;
     }
-    assert(pumpOutput(2000, 20, false, false, false, S::DRAIN));
-    // Thử sát ngưỡng, đúng ngưỡng và giữ trạng thái.
-    assert(!pumpOutput(2000, 20, true, false, false, S::HYSTERESIS));
-    assert(!pumpOutput(3000, 69, false, false, false, S::HYSTERESIS));
-    assert(pumpOutput(3000, 70, false, false, false, S::HYSTERESIS));
-    assert(pumpOutput(2000, 60, true, false, false, S::HYSTERESIS));
-    assert(!pumpOutput(1500, 40, true, false, false, S::HYSTERESIS));
-    assert(pumpOutput(0, 0, false, true, true, S::DRAIN));
-    // Kiểm tra ngưỡng cấu hình, gồm cả hai biên 0 và 100.
-    assert(!pumpOutput(4095, 100, true, true, false, S::DRAIN));
-    for (HysteresisThresholds pair : { DEFAULT_THRESHOLDS, {50, 20}, {30, 10}, {90, 60}, {100, 0} }) {
-        assert(validThresholds(pair));
-        const float middle = (pair.pumpOnThreshold + pair.pumpOffThreshold) / 2.0f;
-        assert(pumpOutput(4095, pair.pumpOnThreshold, false, false, false, S::HYSTERESIS, pair));
-        assert(!pumpOutput(0, pair.pumpOffThreshold, true, false, false, S::HYSTERESIS, pair));
-        assert(pumpOutput(500, middle, true, false, false, S::HYSTERESIS, pair));
-        assert(!pumpOutput(500, middle, false, false, false, S::HYSTERESIS, pair));
-        assert(pumpOutput(1, 0, false, false, false, S::DRAIN, pair));
-        assert(!pumpOutput(4095, 100, true, true, false, S::HYSTERESIS, pair));
-    }
-    for (HysteresisThresholds invalid : { HysteresisThresholds{50, 50}, {20, 50}, {101, 0}, {70, -1} }) {
-        assert(!validThresholds(invalid));
-    }
-    std::cout << "PASS: firmware C++ pumpOutput, raw ADC 1, zero, 70/40, manual and strategy switches\n";
+    assert(!on && transitions==2);
+    assert(!decide({},true,true,true,true,true,S::DRAIN).on);
+    assert(!decide({88,62,"OK"},true,false,true,false,false,S::DRAIN).on);
+    assert(!decide({92,58,"OK"},false,true,true,true,true,S::DRAIN).on);
+    assert(!validThresholds({90,81})&&!validThresholds({91,30})&&!validThresholds({50,24}));
 }

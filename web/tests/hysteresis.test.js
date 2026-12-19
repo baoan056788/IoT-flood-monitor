@@ -37,7 +37,7 @@ function checkScenario(on, off, guided) {
   assert.deepEqual(sim.thresholds, pair, label);
 }
 
-for (const [on, off] of [[70, 40], [89, 21], [50, 20], [70, 0]]) {
+for (const [on, off] of [[70, 40], [89, 31], [50, 25], [90, 80]]) {
   test("Hysteresis " + on + "/" + off + ": decisions and Full Auto / Guided completion", () => {
     const pair = { pumpOnThreshold: on, pumpOffThreshold: off };
     const decide = (level, previous) => controller(level, previous, "AUTO", false, "HYSTERESIS", pair);
@@ -50,8 +50,8 @@ for (const [on, off] of [[70, 40], [89, 21], [50, 20], [70, 0]]) {
   });
 }
 
-test("all 5,050 threshold pairs finish Full Auto and Guided at the configured off threshold", () => {
-  for (let on = 1; on <= 100; on++) for (let off = 0; off < on; off++) {
+test("all 1,596 safe threshold pairs finish Full Auto and Guided at the configured off threshold", () => {
+  for (let on = 35; on <= 90; on++) for (let off = 25; off <= on-10; off++) {
     checkScenario(on, off, false);
     checkScenario(on, off, true);
   }
@@ -61,12 +61,12 @@ test("DEMO persists complete pairs, rejects malformed values and retains config 
   const map = new Map();
   const storage = { getItem: key => map.get(key), setItem: (key, value) => map.set(key, value) };
   assert.deepEqual(loadDemoThresholds(storage), DEFAULT_THRESHOLDS);
-  const pair = { pumpOnThreshold: 50, pumpOffThreshold: 20 };
+  const pair = { pumpOnThreshold: 50, pumpOffThreshold: 25 };
   saveDemoThresholds(pair, storage);
   const sim = new Simulation(loadDemoThresholds(storage));
   sim.setLevel(50);
   assert.equal(sim.pumpState, true);
-  for (const [on, off] of [[50, 50], [20, 50], [101, 0], [70, -1], ["50", 20]]) {
+  for (const [on, off] of [[35,24],[91,35],[44,35],[50, 50], [20, 50], [101, 0], [70, -1], ["50", 20]]) {
     const invalid = { pumpOnThreshold: on, pumpOffThreshold: off };
     assert.throws(() => saveDemoThresholds(invalid, storage), /BAD_THRESHOLDS/);
     assert.equal(sim.setThresholds(invalid), false);

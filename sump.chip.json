@@ -1,0 +1,5 @@
+{
+  "name": "SEN0627 + sump floats",
+  "author": "IoT Flood Monitor",
+  "pins": ["VCC", "RX", "TX", "GND", "LOW_OK", "HIGH_WET", "ENABLE", "ENV"]
+}

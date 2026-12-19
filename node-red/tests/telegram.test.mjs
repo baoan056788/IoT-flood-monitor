@@ -140,3 +140,19 @@ test('While Telegram is slow, the queue is bounded and detections remain synchro
  await r.service.settled();
  assert.equal(r.service.status().pending,0);
 });
+
+test('v2 alerts distinguish full, flood, danger, stale signal, recovery and residual',async()=>{
+  const {createTransitions}=await import('../services/notification-events.cjs');
+  const events=createTransitions(0);
+  const emit=h=>events.observe({schemaVersion:2,sensorValid:h!==null,waterHeightCm:h,pump:h>12},1);
+  emit(42);
+  assert.deepEqual(emit(60),['SUMP_FULL']);
+  assert.deepEqual(emit(60),[]);
+  assert.deepEqual(emit(61),['CẢNH BÁO NGẬP']);
+  assert.deepEqual(emit(90),['DANGER']);
+  assert.deepEqual(emit(91),[]);
+  assert.ok(emit(null).includes('SENSOR_FAULT'));
+  assert.deepEqual(emit(null),[]);
+  assert.ok(emit(55).includes('FLOOR_CLEAR'));
+  assert.ok(emit(12).includes('RESIDUAL'));
+});

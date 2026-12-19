@@ -6,6 +6,10 @@ import { startBroker } from '../tools/qa-broker.mjs';
 import { APP, COMMANDS, STRATEGIES, parseMessage } from '../../web/src/live.js';
 import { validThresholds } from '../../web/src/hysteresis.js';
 import { createWebAuth, loadAccounts } from './web-auth.mjs';
+import historyApi from '../services/history.cjs';
+import { historyQuery } from './history-query.mjs';
+import { liveEnvironment, sharedDemo } from './simulation-control.mjs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const readerTopics = new Set([APP.telemetry, APP.status, APP.controlResult]);
 const notificationRoutes = new Map([
@@ -53,9 +57,12 @@ async function readJson(req) {
 }
 
 export async function startGateway({ origin, operator, viewer, tcpPort = 0, port = 0,
-  nodeRedPort = 1881, now = Date.now, accounts, sessionTtl } = {}) {
+  nodeRedPort = 1881, now = Date.now, accounts, sessionTtl, historyFile, device = 'esp32-01',
+  controllerSecret, recordDemo = false, local = false } = {}) {
   const site = new URL(origin);
-  if (site.protocol !== 'https:' || site.origin !== origin || !operator || !viewer || operator === viewer) {
+  const loopbackDemo = local && origin === 'http://localhost:5173';
+  if ((site.protocol !== 'https:' && !loopbackDemo) || site.origin !== origin ||
+      (local && !loopbackDemo) || !operator || !viewer || operator === viewer) {
     throw new Error('Cloud requires an HTTPS origin and separate account names');
   }
   const auth = accounts && createWebAuth({ origin, accounts, now, ttl: sessionTtl });
@@ -67,14 +74,23 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
   let telemetry, status, confirmedThresholds;
   const history = [];
   const results = new Map();
+  const historyReader = historyFile ? historyQuery(historyFile, recordDemo) : null;
   const isFresh = m => m && now() - m.arrival < freshMs && now() >= m.arrival;
+  const liveFresh = () => Boolean(isFresh(status) && status.value.auth === 'PASS' &&
+    status.value.online && isFresh(telemetry));
   const snapshot = () => {
-    const statusFresh = isFresh(status) && status.value.auth === 'PASS' && status.value.online;
-    const online = Boolean(statusFresh && isFresh(telemetry) &&
-      telemetry.value.mode === status.value.mode);
+    const online = liveFresh() && telemetry.value.mode === status.value.mode;
     return { online, telemetry: online ? telemetry.value : null,
       confirmedThresholds: confirmedThresholds ?? null, history: online ? history.slice() : [] };
   };
+  const environment = liveEnvironment({ secret: controllerSecret, now, liveFresh, online: () => snapshot().online });
+  let historyErrorAt = -Infinity;
+  const demo = sharedDemo({ now, nodeRedPort, record: historyReader && recordDemo
+    ? (at, session, sample) => historyReader.query('recordDemo', { device, at, session, sample }).catch(() => {
+      if (now() - historyErrorAt < 60000) return;
+      historyErrorAt = now();
+      console.error('DEMO history write unavailable');
+    }) : undefined });
   broker.on('publish', (packet, client) => {
     if (!client || client.conn.cloudRole || packet.retain || !readerTopics.has(packet.topic)) return;
     const value = parseMessage(packet.topic, packet.payload.toString());
@@ -89,7 +105,7 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
       if (!isFresh(telemetry)) history.length = 0;
       telemetry = { value, arrival };
       if (validThresholds(value.thresholds)) confirmedThresholds = value.thresholds;
-      history.push({ at: value.receivedAt, water: value.water });
+      if (value.water != null) history.push({ at: value.receivedAt, water: value.water });
       if (history.length > 120) history.shift();
     } else if (value.reqId && results.has(value.reqId)) {
       results.get(value.reqId).result = value;
@@ -125,6 +141,11 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, origin);
+      if (url.pathname === '/api/iot/controller/poll') {
+        if (req.method !== 'POST' || !environment.authentic(req.headers.authorization))
+          return json(res, 401, { error: 'CONTROLLER_AUTH_REQUIRED' });
+        return json(res, ...environment.poll(JSON.parse(await readJson(req))));
+      }
       const session = auth?.find(req);
       if (auth && url.pathname === '/_dashboard_session') {
         res.writeHead(session ? 204 : 401, { 'Cache-Control': 'no-store' });
@@ -156,7 +177,33 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
         return json(res, 403, { error: 'CSRF' });
       }
       if (req.method === 'GET' && url.pathname === '/api/iot/state') {
-        return json(res, 200, { ...snapshot(), role: actor });
+        return json(res, 200, { ...snapshot(), role: actor, environment: environment.state() });
+      }
+      if (url.pathname === '/api/iot/environment') {
+        if (req.method === 'GET' && !url.searchParams.has('id')) return json(res, 200, environment.state());
+        if (actor !== 'operator') return json(res, 403, { error: 'OPERATOR_REQUIRED' });
+        if (req.method === 'GET') return json(res, ...environment.result(url.searchParams.get('id')));
+        if (req.method === 'POST') return json(res, ...environment.submit(JSON.parse(await readJson(req))));
+      }
+      if (url.pathname === '/api/iot/demo') {
+        if (req.method === 'GET') return json(res, 200, demo.view());
+        if (actor !== 'operator') return json(res, 403, { error: 'OPERATOR_REQUIRED' });
+        if (req.method === 'POST') return json(res, ...demo.apply(JSON.parse(await readJson(req))));
+      }
+      const historyRoute = /^\/api\/iot\/history\/(telemetry|events|statistics)$/.exec(url.pathname)?.[1];
+      if (req.method === 'GET' && historyRoute) {
+        if (!historyReader) return json(res, 503, { error: 'HISTORY_UNAVAILABLE' });
+        let filters;
+        try { filters = historyApi.historyRange(url.searchParams, now(), device); }
+        catch { return json(res, 400, { error: 'BAD_HISTORY_FILTERS' }); }
+        try {
+          const { from, to, source } = filters;
+          const result = await historyReader.query(historyRoute, filters);
+          return json(res, 200, { ...result, device, source, from: new Date(from).toISOString(),
+            to: new Date(to).toISOString(), timezone: 'Asia/Ho_Chi_Minh' });
+        } catch {
+          return json(res, 503, { error: 'HISTORY_UNAVAILABLE' });
+        }
       }
       if (url.pathname === '/api/iot/command' && req.method === 'POST') {
         if (actor !== 'operator') return json(res, 403, { error: 'OPERATOR_REQUIRED' });
@@ -176,7 +223,9 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
         const entry = results.get(url.searchParams.get('id'));
         return entry ? json(res, 200, entry.result) : json(res, 404, { error: 'NOT_FOUND' });
       }
-      if (notificationRoutes.get(url.pathname)?.includes(req.method)) {
+      const notificationPath = url.pathname === '/api/iot/notifications/settings'
+        ? '/api/notifications/settings' : url.pathname;
+      if (notificationRoutes.get(notificationPath)?.includes(req.method)) {
         if (actor !== 'operator') return json(res, 403, { error: 'OPERATOR_REQUIRED' });
         const headers = { Origin: 'http://127.0.0.1:5173', 'X-Iot-Admin': '1' };
         const write = req.method !== 'GET';
@@ -184,7 +233,7 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
           headers['Content-Type'] = 'application/json';
           headers['X-CSRF-Token'] = req.headers['x-csrf-token'] ?? '';
         }
-        const response = await fetch('http://127.0.0.1:' + nodeRedPort + url.pathname, {
+        const response = await fetch('http://127.0.0.1:' + nodeRedPort + notificationPath, {
           method: req.method, headers, body: write ? await readJson(req) : undefined,
           redirect: 'error', signal: AbortSignal.timeout(5000),
         });
@@ -220,15 +269,24 @@ export async function startGateway({ origin, operator, viewer, tcpPort = 0, port
   }).catch(async error => { await internal.close(); throw error; });
   return { tcpUrl: internal.tcpUrl, port: server.address().port, snapshot, close: async () => {
     auth?.close();
+    demo.close();
     for (const ws of sockets.clients) ws.terminate();
     await Promise.all([internal.close(), new Promise(resolve => server.close(resolve))]);
     sockets.close();
+    await historyReader?.close();
   }};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { IOT_ORIGIN: origin, IOT_OPERATOR: operator, IOT_VIEWER: viewer } = process.env;
-  const accounts = loadAccounts(process.env.IOT_WEB_ACCOUNTS ?? '/etc/iot-final11/web.htpasswd', operator, viewer);
-  const gateway = await startGateway({ origin, operator, viewer, accounts, port: 8091, tcpPort: 28870 });
+  const accounts = loadAccounts(process.env.IOT_WEB_ACCOUNTS ?? '/etc/iot-final11/web.htpasswd',
+    operator, viewer, process.env.IOT_WEB_ACCOUNT_ROLES);
+  const credential = process.env.CREDENTIALS_DIRECTORY;
+  const credentialFile = credential && credential + '/simulation-controller';
+  const controllerSecret = credentialFile && existsSync(credentialFile)
+    ? readFileSync(credentialFile, 'utf8').trim() : undefined;
+  const gateway = await startGateway({ origin, operator, viewer, accounts, port: 8091, tcpPort: 28870,
+    historyFile: process.env.IOT_HISTORY_DB, controllerSecret,
+    recordDemo: process.env.IOT_DEMO_HISTORY === 'true' });
   for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void gateway.close());
 }

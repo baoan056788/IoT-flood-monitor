@@ -10,10 +10,10 @@ export function makeThresholdControls({ save, describe }) {
   const element = document.createElement("details");
   element.className = "hysteresis-settings";
   element.hidden = true;
-  element.innerHTML = '<summary>Cấu hình ngưỡng Hysteresis</summary>' +
+  element.innerHTML = '<summary>Hysteresis · % đầy hố thu</summary>' +
     '<fieldset><p data-applied></p>' +
     fields.map(([field, label]) =>
-      '<label><span>' + label + '</span><output></output><input type="range" min="0" max="100" step="1" name="' + field + '"></label>'
+      '<label><span>' + label + '</span><output></output><input type="range" min="25" max="90" step="1" name="' + field + '"></label>'
     ).join("") +
     '<div class="threshold-actions"><button type="button" class="primary">Lưu cấu hình</button>' +
     '<button type="button" data-default>Khôi phục mặc định 70%/40%</button></div></fieldset><p data-message role="status"></p>';
@@ -45,7 +45,7 @@ export function makeThresholdControls({ save, describe }) {
     sliders.forEach(input => { input.disabled = Boolean(blocker); });
     saveButton.disabled = Boolean(blocker) || !valid || sameThresholds(confirmed, pair);
     resetButton.disabled = Boolean(blocker) || (sameThresholds(confirmed, DEFAULT_THRESHOLDS) && !dirty);
-    setText(message, !valid ? "Ngưỡng tắt phải nhỏ hơn ngưỡng bật." :
+    setText(message, !valid ? "Tắt từ 25%, bật tối đa 90%, cách nhau ít nhất 10 điểm %." :
       failure || (status === "APPLIED" ? (source === "DEMO" ? "Đã lưu cấu hình DEMO." : "ESP32 đã xác nhận cấu hình.") :
       status ? describe(status, request?.reason) : blocker ? describe(blocker) : ""));
   }

@@ -30,5 +30,6 @@ const body = { reqId: pending.reqId, cmdId: p.cmdId, status: applied ? "APPLIED"
 if (applied && pending.autoStrategy) body.autoStrategy = p.autoStrategy;
 if (applied && pending.thresholds) body.thresholds = dev.thresholds;
 if (!applied) body.reason = typeof p.reason === "string" ? p.reason.slice(0, 32) : "UNKNOWN";
+if (dev.fw && !/EMULATED|SIMULATED|FIXTURE/i.test(dev.fw)) global.get("history")?.control(id, now, pending.cmd, body);
 node.status({ fill: applied ? "green" : "grey", shape: "dot", text: `${id} ${body.status}` });
 return [[out(`${base}/app/control/result`, body, 1)]];

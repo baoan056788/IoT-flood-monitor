@@ -31,6 +31,35 @@ id_ed25519
 __pycache__/
 *.pyc
 
+# Local runtime, Android releases and rehearsal evidence
+.venv/
+venv/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.mp4
+*.mkv
+*.webm
+web-accounts.json
+cloud-control.json
+local-accounts.json
+telegram.local.json
+deployment.json
+known_hosts
+.handover-npm-cache/
+.handover02-cloud-build/
+node-red-editor-users.json
+web-account-roles.json
+/docs/**/evidence/
+/docs/STUDY_TV1/
+
 # Firmware: định danh thiết bị thật (mẫu: include/secrets.example.h)
 include/secrets.h
 
@@ -43,3 +72,5 @@ node-red/.config.*.json.backup
 node-red/lib/
 node-red/context/
 node-red/.runtime/
+
+/.runtime/

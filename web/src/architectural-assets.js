@@ -45,6 +45,7 @@ export function loadArchitecturalAssets(scene, house, renderer, status) {
   const vegetation = new T.Group();
   scene.add(vegetation);
   const modelStats = {};
+  const colliders = [];
   function prepare(root, name) {
     let triangles = 0;
     root.traverse((o) => {
@@ -57,73 +58,60 @@ export function loadArchitecturalAssets(scene, house, renderer, status) {
     modelStats[name] = Math.round(triangles);
     return root;
   }
-  const ready = Promise.all([
-    loader.loadAsync("/assets/residence.glb").then((g) => {
-      prepare(g.scene, "residence");
-      const meshes = [];
-      g.scene.traverse((o) => {
-        if (o.isMesh) meshes.push(o);
-      });
-      for (const o of meshes) {
-        const old = o.material;
-        if (o.name === "Basement_concrete" || o.name === "Terrain_soil") {
-          o.userData.sumpCut = true;
-        }
-        const key = old.name.split(".")[0];
-        if (mats[key]) o.material = mats[key];
-        if (key === "glass") {
-          o.material = new T.MeshPhysicalMaterial({
-            color: "#c9d9d7",
-            roughness: 0.08,
-            metalness: 0.12,
-            transparent: true,
-            opacity: 0.17,
-            depthWrite: false,
-            side: T.DoubleSide,
-          });
-          o.castShadow = false;
-        }
-        if (o.userData.sumpCut) {
-          o.material = o.material.clone();
-          const cut = (shader) => {
-            shader.vertexShader =
-              "varying vec3 sumpWorld;\n" + shader.vertexShader;
-            shader.vertexShader = shader.vertexShader.replace(
-              "#include <worldpos_vertex>",
-              "#include <worldpos_vertex>\nsumpWorld=(modelMatrix*vec4(transformed,1.0)).xyz;",
-            );
-            shader.fragmentShader =
-              "varying vec3 sumpWorld;\n" + shader.fragmentShader;
-            shader.fragmentShader = shader.fragmentShader.replace(
-              "void main() {",
-              "void main() { if(sumpWorld.x>3.4 && sumpWorld.x<4.6 && sumpWorld.z>2.2 && sumpWorld.z<3.4 && sumpWorld.y>-.56 && sumpWorld.y<.09) discard;",
-            );
-          };
-          o.material.onBeforeCompile = cut;
-          o.customDepthMaterial = new T.MeshDepthMaterial({
-            depthPacking: T.RGBADepthPacking,
-          });
-          o.customDepthMaterial.onBeforeCompile = cut;
-        }
-        if (o.name.startsWith("House_")) house.attach(o);
-        else scene.attach(o);
+  const structureReady = loader.loadAsync("/assets/residence.glb").then((g) => {
+    prepare(g.scene, "residence");
+    const meshes = [];
+    g.scene.traverse((o) => {
+      if (o.isMesh) meshes.push(o);
+    });
+    for (const o of meshes) {
+      colliders.push(o);
+      const old = o.material;
+      if (o.name === "Basement_concrete" || o.name === "Terrain_soil") {
+        o.userData.sumpCut = true;
       }
-    }),
-    loader.loadAsync("/assets/suv.glb").then((g) => {
-      const root = prepare(g.scene, "SUV");
-      const bounds = new T.Box3().setFromObject(root),
-        size = bounds.getSize(new T.Vector3());
-      if (size.x > size.z) root.rotation.y = Math.PI / 2;
-      root.updateMatrixWorld(true);
-      bounds.setFromObject(root);
-      const scale = 4.55 / bounds.getSize(new T.Vector3()).z;
-      root.scale.setScalar(scale);
-      root.updateMatrixWorld(true);
-      bounds.setFromObject(root);
-      const c = bounds.getCenter(new T.Vector3());
-      root.position.set(-1.5 - c.x, 0.03 - bounds.min.y, 0.7 - c.z);
-      scene.add(root);
-    }),
+      const key = old.name.split(".")[0];
+      if (mats[key]) o.material = mats[key];
+      if (key === "glass") {
+        o.material = new T.MeshPhysicalMaterial({
+          color: "#c9d9d7",
+          roughness: 0.08,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 0.17,
+          depthWrite: false,
+          side: T.DoubleSide,
+        });
+        o.castShadow = false;
+      }
+      if (o.userData.sumpCut) {
+        o.material = o.material.clone();
+        const cut = (shader) => {
+          shader.vertexShader =
+            "varying vec3 sumpWorld;\n" + shader.vertexShader;
+          shader.vertexShader = shader.vertexShader.replace(
+            "#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nsumpWorld=(modelMatrix*vec4(transformed,1.0)).xyz;",
+          );
+          shader.fragmentShader =
+            "varying vec3 sumpWorld;\n" + shader.fragmentShader;
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "void main() {",
+            "void main() { if(sumpWorld.x>3.4 && sumpWorld.x<4.6 && sumpWorld.z>2.2 && sumpWorld.z<3.4 && sumpWorld.y>-.56 && sumpWorld.y<.09) discard;",
+          );
+        };
+        o.material.onBeforeCompile = cut;
+        o.customDepthMaterial = new T.MeshDepthMaterial({
+          depthPacking: T.RGBADepthPacking,
+        });
+        o.customDepthMaterial.onBeforeCompile = cut;
+      }
+      if (o.name.startsWith("House_")) house.attach(o);
+      else scene.attach(o);
+    }
+  });
+  const ready = Promise.all([
+    structureReady,
     loader.loadAsync("/assets/tree_small_02-web.glb").then((g) => {
       const root = prepare(g.scene, "tree");
       root.traverse((o) => {
@@ -204,6 +192,8 @@ export function loadArchitecturalAssets(scene, house, renderer, status) {
     });
   return {
     ready,
+    structureReady,
+    colliders,
     stats: modelStats,
     wet(rain) {
       mats.stone.roughness = rain ? 0.4 : 0.86;
